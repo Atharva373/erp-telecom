@@ -17,7 +17,13 @@ import java.util.List;
 @Setter
 @Getter
 @Entity
-@Table(name = "journal_entries")
+@Table(
+        name = "journal_entries",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_journal_entries_idempotency_key",
+                columnNames = "idempotency_key"
+        )
+)
 @EntityListeners(AuditingEntityListener.class)
 public class JournalEntryEntity {
 
@@ -44,6 +50,14 @@ public class JournalEntryEntity {
 
     /** Allows traceability for batch runs, integrations */
     private String sourceSystem;
+
+    /**
+     * One source event -> at most one journal. Enforced by the unique constraint above.
+     * Nullable on purpose: MySQL allows many NULLs under a unique index, so legacy rows
+     * and callers without a source event are not blocked.
+     */
+    @Column(name = "idempotency_key", length = 200)
+    private String idempotencyKey;
 
     // DR & CR totals for quick financial validation
     @Column(nullable = false, precision = 15, scale = 2)

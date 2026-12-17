@@ -95,6 +95,8 @@ public class JournalEntryService {
         reversal.setSourceSystem(original.getSourceSystem());
 
         reversal.setReversalOf(original.getId());
+        // At most one reversal per journal, even if two requests race past the isReversed() check.
+        reversal.setIdempotencyKey("REVERSAL:" + original.getId());
         reversal.setPosted(true);
         reversal.setBalanced(true);
         reversal.setCurrencyCode(original.getCurrencyCode());

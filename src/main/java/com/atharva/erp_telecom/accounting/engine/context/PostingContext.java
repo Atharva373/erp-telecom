@@ -42,7 +42,7 @@ public class PostingContext {
 
     private final String sourceTransactionId;
     private final String sourceSystem;
-    // For future idempotency
+    // Optional explicit key. When null, getIdempotencyKey() derives one from the source event.
     private final String idempotencyKey;
     private final String companyCode;
     private final AccountingEventType eventType;
@@ -72,8 +72,26 @@ public class PostingContext {
         variables.put(key, value);
     }
 
+    /**
+     * The key that makes posting idempotent: one source event produces at most one journal.
+     * Format: companyCode:eventType:sourceTransactionId, e.g. PHOTON_MH:AR_INVOICE:INV-1001.
+     * An explicitly supplied key wins. Returns null when the parts are missing, which means
+     * "not idempotency-protected" (e.g. the legacy revenue-recognition path).
+     * Lombok does not generate a getter for this field because this method already exists.
+     */
+    public String getIdempotencyKey() {
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            return idempotencyKey;
+        }
+        if (companyCode == null || eventType == null || sourceTransactionId == null) {
+            return null;
+        }
+        return companyCode + ":" + eventType.name() + ":" + sourceTransactionId;
+    }
+
     public void validate() {
         Objects.requireNonNull(sourceTransactionId,"sourceTransactionId cannot be null");
         Objects.requireNonNull(eventType,"eventType cannot be null");
+        Objects.requireNonNull(companyCode,"companyCode cannot be null");
     }
 }

@@ -79,6 +79,8 @@ public class JournalBuilder {
         je.setFiscalYear(period.getFiscalYear());
         je.setCurrencyCode(ctx.getCurrencyCode());
         je.setSourceTransactionId(ctx.getSourceTransactionId());
+        je.setSourceSystem(ctx.getSourceSystem());
+        je.setIdempotencyKey(ctx.getIdempotencyKey());
         return je;
     }
 
@@ -99,4 +101,4 @@ public class JournalBuilder {
         }
         return jeLine;
     }
-}
+}

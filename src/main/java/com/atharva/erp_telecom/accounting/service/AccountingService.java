@@ -6,11 +6,15 @@ import com.atharva.erp_telecom.accounting.engine.PostingEngine;
 import com.atharva.erp_telecom.accounting.engine.context.PostingContext;
 import com.atharva.erp_telecom.accounting.engine.factory.PostingContextFactory;
 import com.atharva.erp_telecom.accounting.engine.factory.PostingContextFactoryResolver;
+import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRepository;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
 
 
 @Slf4j
@@ -21,24 +25,56 @@ public class AccountingService {
 
     private final PostingContextFactoryResolver factoryResolver;
     private final PostingEngine postingEngine;
+    private final JournalEntryRepository journalEntryRepository;
 
-    public JournalEntryEntity process(AccountingEvent event) {
+    /**
+     * Posts an accounting event exactly once per idempotency key.
+     *
+     * Deliberately NOT @Transactional. PostingEngine.post() owns the transaction. If two
+     * deliveries of the same event race, the loser's insert fails on the unique constraint,
+     * its transaction rolls back, and only then do we catch the error here and read the
+     * winner's journal in a fresh read. If a caller wraps this method in its own transaction,
+     * that outer transaction is marked rollback-only by the failed insert, so the duplicate
+     * path cannot recover. Callers must invoke this outside a transaction.
+     */
+    public PostingResult process(AccountingEvent event) {
         log.info(
                 "Received accounting event type={}, sourceTxId={}",
                 event.getEventType(),
                 event.getSourceTransactionId()
         );
-        PostingContextFactory factory = factoryResolver.resolve(event);
-        PostingContext context = factory.createContext(event);
-        context.validate();
-        return postingEngine.post(context);
+        PostingContext context = buildContext(event);
+        String key = context.getIdempotencyKey();
+
+        // Fast path: the normal replay case (retry, redelivery, double click).
+        Optional<JournalEntryEntity> existing = journalEntryRepository.findByIdempotencyKey(key);
+        if (existing.isPresent()) {
+            log.info("Duplicate accounting event ignored, key={}, journalId={}", key, existing.get().getId());
+            return PostingResult.duplicate(existing.get());
+        }
+
+        try {
+            return PostingResult.posted(postingEngine.post(context));
+        } catch (DataIntegrityViolationException e) {
+            // Race: another delivery committed the same key between our check and our insert.
+            // If a row with our key exists now, that was the cause. Otherwise the violation is
+            // about something else (e.g. a NOT NULL column) and must not be swallowed.
+            JournalEntryEntity winner = journalEntryRepository.findByIdempotencyKey(key)
+                    .orElseThrow(() -> e);
+            log.info("Concurrent duplicate accounting event, key={}, journalId={}", key, winner.getId());
+            return PostingResult.duplicate(winner);
+        }
     }
 
 
     public JournalEntryEntity simulate(AccountingEvent event) {
+        return postingEngine.simulate(buildContext(event));
+    }
+
+    private PostingContext buildContext(AccountingEvent event) {
         PostingContextFactory factory = factoryResolver.resolve(event);
         PostingContext context = factory.createContext(event);
         context.validate();
-        return postingEngine.simulate(context);
+        return context;
     }
 }
