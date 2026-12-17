@@ -1,14 +1,12 @@
 package com.atharva.erp_telecom.iam.dto;
 
-import java.util.Set;
 
-
+// Note: there is deliberately no 'roles' field. Public registration cannot choose roles; ADMINs assign them separately.
 public class RegisterRequest {
     private String userName;
     private String password;
     private String userFirstName;
     private String userLastName;
-    private Set<String> roles;
 
     public RegisterRequest() {}
 
@@ -42,13 +40,5 @@ public class RegisterRequest {
 
     public void setUserLastName(String userLastName) {
         this.userLastName = userLastName;
-    }
-
-    public Set<String> getRoles() {
-        return roles;
-    }
-
-    public void setRoles(Set<String> roles) {
-        this.roles = roles;
     }
 }

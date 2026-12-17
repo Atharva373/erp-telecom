@@ -5,6 +5,7 @@ import com.atharva.erp_telecom.iam.dto.RegisterResponse;
 import com.atharva.erp_telecom.iam.persistence.entity.Role;
 import com.atharva.erp_telecom.iam.persistence.entity.User;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidCredentialsException;
+import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.exception.custom_exceptions.RoleNotFoundException;
 import com.atharva.erp_telecom.exception.custom_exceptions.UserAlreadyExistsException;
 import com.atharva.erp_telecom.iam.persistence.repository.RoleRepository;
@@ -17,12 +18,16 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 public class UserAuthService {
+
+    // Every self-registered user gets only this role. Any other role has to be granted by an ADMIN (see assignRoles()).
+    public static final String DEFAULT_ROLE = "ROLE_USER";
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -42,8 +47,8 @@ public class UserAuthService {
         this.jwtUtils = jwtUtils;
     }
 
-    // Method to register a new user.
-    public RegisterResponse registerNewUser(User user, Set<String> roleNames) {
+    // Method to register a new user. The caller cannot choose roles: public registration always creates a ROLE_USER.
+    public RegisterResponse registerNewUser(User user) {
         // Check if user already exists
         if (userRepository.existsByUserName(user.getUserName())) {
             String errorMessage = "Username already exists: " + user.getUserName();
@@ -54,16 +59,33 @@ public class UserAuthService {
 
         // Set default value for 'enabled'
         if (user.getEnabled() == null) user.setEnabled(true);
-        RegisterResponse response = new RegisterResponse();
-        Set<Role> roleSetToBeChecked =
-                roleNames.stream()
-                        .map(role ->
-                             roleRepository.findByRoleName(role)
-                                     .orElseThrow(() -> new RoleNotFoundException("Role not found:" + role))
-                        ).collect(Collectors.toSet());
-        user.setRoles(roleSetToBeChecked);
+
+        Role defaultRole = roleRepository.findByRoleName(DEFAULT_ROLE)
+                .orElseThrow(() -> new RoleNotFoundException("Role not found:" + DEFAULT_ROLE));
+        user.setRoles(new HashSet<>(Set.of(defaultRole)));
+
         User savedUser = userRepository.save(user);
         return new RegisterResponse("User with username:" + savedUser.getUserName() + " created successfully.");
+    }
+
+    // Replaces the roles of an existing user. Only reachable through the ADMIN-only endpoint in UserAuthController.
+    @Transactional
+    public RegisterResponse assignRoles(String userName, Set<String> roleNames) {
+        User user = userRepository.findByUserName(userName)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userName));
+
+        if (roleNames == null || roleNames.isEmpty()) {
+            throw new RoleNotFoundException("At least one role is required.");
+        }
+
+        Set<Role> roles = roleNames.stream()
+                .map(roleName -> roleRepository.findByRoleName(roleName)
+                        .orElseThrow(() -> new RoleNotFoundException("Role not found:" + roleName)))
+                .collect(Collectors.toSet());
+
+        user.setRoles(roles);
+        userRepository.save(user);
+        return new RegisterResponse("Roles updated for user:" + userName);
     }
 
     // Authenticate existing user and return a JWT token
