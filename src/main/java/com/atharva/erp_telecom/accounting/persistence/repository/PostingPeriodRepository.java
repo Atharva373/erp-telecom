@@ -82,7 +82,9 @@ public interface PostingPeriodRepository extends JpaRepository<PostingPeriodEnti
       AND p.periodStart <= :eventDate
       AND p.periodEnd >= :eventDate
 """)
-    PostingPeriodEntity getRequiredPeriod(@Param("companyCode") String companyCode, @Param("eventDate") LocalDate eventDate);
+    // periodStart/periodEnd are LocalDateTime columns, so the parameter must be a LocalDateTime too:
+    // Hibernate 6 rejects a LocalDate argument here ("did not match parameter type").
+    PostingPeriodEntity getRequiredPeriod(@Param("companyCode") String companyCode, @Param("eventDate") LocalDateTime eventDate);
 
     // Optional<PostingPeriodEntity> findByCompanyIdAndFiscalYearAndPeriod(Long companyId, Integer fiscalYear, Integer period);
 }

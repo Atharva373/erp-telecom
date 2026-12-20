@@ -1,7 +1,6 @@
 package com.atharva.erp_telecom.accounting.api.simulation;
 
 import com.atharva.erp_telecom.accounting.domain.event.InvoiceAccountingEvent;
-import com.atharva.erp_telecom.accounting.domain.event.PaymentReceivedAccountingEvent;
 import com.atharva.erp_telecom.accounting.enums.AccountingEventType;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
@@ -37,21 +36,6 @@ public class AccountingSimulationController {
         System.out.println(event);
         return accountingService.simulate(event);
     }
-
-    @PostMapping("/payment")
-    public JournalEntryEntity simulatePaymentPosting() {
-        PaymentReceivedAccountingEvent event = PaymentReceivedAccountingEvent
-                .builder()
-                .sourceTransactionId("TXN-1001")
-                .paymentId("PAY-1001")
-                .companyCode("PHOTON_MH")
-                .currencyCode("INR")
-                .eventType(AccountingEventType.PAYMENT_RECEIVED_POSTPAID)
-                .financeProfileId("FP001")
-                .financeProfileType(FinanceProfileType.AR)
-                .amount(BigDecimal.valueOf(1000))
-                .build();
-        System.out.println(event);
-        return accountingService.simulate(event);
-    }
+    // The /payment simulation endpoint moved back to the payment work-in-progress (git stash "payment-wip"):
+    // PaymentReceivedAccountingEvent is not on this branch, and a clean build cannot compile against it.
 }

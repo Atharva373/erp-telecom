@@ -139,7 +139,7 @@ public class PostingPeriodService {
 
     public PostingPeriodEntity getRequiredOpenPeriod(String companyCode,LocalDate eventDate){
 
-        PostingPeriodEntity period = postingPeriodRepository.getRequiredPeriod(companyCode,eventDate);
+        PostingPeriodEntity period = postingPeriodRepository.getRequiredPeriod(companyCode, eventDate.atStartOfDay());
         if (period == null) {
             throw new IllegalPostingRuleException("Posting period not configured for company=" + companyCode + ", date=" + eventDate);
         }
