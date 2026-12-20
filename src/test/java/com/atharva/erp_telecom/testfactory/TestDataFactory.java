@@ -3,7 +3,6 @@ package com.atharva.erp_telecom.testfactory;
 import com.atharva.erp_telecom.accounting.domain.PostingRule;
 import com.atharva.erp_telecom.accounting.engine.context.PostingContext;
 import com.atharva.erp_telecom.accounting.enums.AccountingEventType;
-import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
 
 import java.time.LocalDate;
@@ -19,7 +18,7 @@ public final class TestDataFactory {
                 .sourceTransactionId("INV-AR-123456")
                 .companyCode("PH-MH")
                 .eventType(AccountingEventType.AR_INVOICE)
-                .financeProfile(new FinanceProfile())
+                .financeProfileId("FP-AR-001")
                 .financeProfileType(FinanceProfileType.AR)
                 .currencyCode("INR")
                 .postingDate(LocalDateTime.now())
