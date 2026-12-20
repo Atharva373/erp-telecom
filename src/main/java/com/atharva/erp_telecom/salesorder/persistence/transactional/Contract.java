@@ -2,6 +2,7 @@ package com.atharva.erp_telecom.salesorder.persistence.transactional;
 
 
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
+import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.invoicing.persistence.masterdata.ChargePlan;
 import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
 import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
@@ -35,6 +36,18 @@ public class Contract {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "business_entity_id",nullable = false)
     private BusinessEntity businessEntity;
+
+    /** Network identity of this subscription. One contract = one subscriber. */
+    @Column(unique = true, length = 64)
+    private String subscriberId;
+
+    @Column(length = 15)
+    private String msisdn;
+
+    /** Billing account (AR finance profile) that pays for this subscription. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "finance_profile_id")
+    private FinanceProfile financeProfile;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false)

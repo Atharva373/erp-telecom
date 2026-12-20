@@ -7,6 +7,8 @@ import com.atharva.erp_telecom.salesorder.enums.PlanType;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import jakarta.persistence.Id;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.data.annotation.*;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -16,8 +18,11 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "charge_plan")
 @EntityListeners(AuditingEntityListener.class)
+@Getter
+@Setter
 public class ChargePlan {
 
+    @Getter
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long chargePlanId;
@@ -41,7 +46,8 @@ public class ChargePlan {
                                             // For Prepaid: This is the amount paid for the subscription.
     private BigDecimal oneOffCharge;            // OneOff charges are applied for certain products where there is a
                                             // product/service for which the subscriber will pay for only once e.g. A modem for internet usage.
-    private Double ratePerUnit;             // Applicable if in case of USAGE based scenarios.
+    @Column(precision = 19, scale = 6)
+    private BigDecimal ratePerUnit;             // Price per canonical unit (second / MB / SMS) for usage.
 
     private boolean isDefault = false;
 
@@ -61,100 +67,4 @@ public class ChargePlan {
     @LastModifiedDate
     @Column(nullable = false)
     private LocalDateTime updatedOn;
-
-    public Long getChargePlanId() {
-        return chargePlanId;
-    }
-
-    public void setChargePlanId(Long chargePlanId) {
-        this.chargePlanId = chargePlanId;
-    }
-
-    public Product getProduct() {
-        return product;
-    }
-
-    public void setProduct(Product product) {
-        this.product = product;
-    }
-
-    public PlanType getPlanType() {
-        return planType;
-    }
-
-    public void setPlanType(PlanType planType) {
-        this.planType = planType;
-    }
-
-    public BigDecimal getRecurringCharge() {
-        return recurringCharge;
-    }
-
-    public void setRecurringCharge(BigDecimal recurringCharge) {
-        this.recurringCharge = recurringCharge;
-    }
-
-    public BigDecimal getOneOffCharge() {
-        return oneOffCharge;
-    }
-
-    public void setOneOffCharge(BigDecimal oneOffCharge) {
-        this.oneOffCharge = oneOffCharge;
-    }
-
-    public Double getRatePerUnit() {
-        return ratePerUnit;
-    }
-
-    public void setRatePerUnit(Double ratePerUnit) {
-        this.ratePerUnit = ratePerUnit;
-    }
-
-    public BillingCycle getBillingCycle() {
-        return billingCycle;
-    }
-
-    public void setBillingCycle(BillingCycle billingCycle) {
-        this.billingCycle = billingCycle;
-    }
-
-    public Integer getValidityDays() {
-        return validityDays;
-    }
-
-    public void setValidityDays(Integer validityDays) {
-        this.validityDays = validityDays;
-    }
-
-    public String getCurrency() {
-        return currency;
-    }
-
-    public void setCurrency(String currency) {
-        this.currency = currency;
-    }
-
-    public LocalDateTime getCreatedOn() {
-        return createdOn;
-    }
-
-    public void setCreatedOn(LocalDateTime createdOn) {
-        this.createdOn = createdOn;
-    }
-
-    public LocalDateTime getUpdatedOn() {
-        return updatedOn;
-    }
-
-    public void setUpdatedOn(LocalDateTime updatedOn) {
-        this.updatedOn = updatedOn;
-    }
-
-    public boolean isDefault() {
-        return isDefault;
-    }
-
-    public void setDefault(boolean aDefault) {
-        isDefault = aDefault;
-    }
 }

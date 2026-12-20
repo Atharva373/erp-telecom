@@ -60,6 +60,23 @@ public class FinanceProfile {
 
     private Boolean creditCheckRequired = Boolean.FALSE;
 
+    /* ---------- Billing account (V2) ---------- */
+
+    /** Our selling entity that books this account's revenue, e.g. PHOTON_MH. */
+    @Column(length = 50)
+    private String companyCode;
+
+    /** Day of month the bill cycle closes (1-28). Used by slice 3. */
+    private Integer billCycleDay;
+
+    /** Customer GSTIN; null for consumers. Used by slice 3. */
+    @Column(length = 15)
+    private String gstin;
+
+    /** GST state code of the place of supply; decides CGST+SGST vs IGST in slice 3. */
+    @Column(length = 2)
+    private String placeOfSupplyStateCode;
+
     /* ---------- Status ---------- */
 
     private Boolean active = Boolean.TRUE;
