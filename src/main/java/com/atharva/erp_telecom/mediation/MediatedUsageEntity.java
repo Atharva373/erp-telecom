@@ -1,0 +1,102 @@
+package com.atharva.erp_telecom.mediation;
+
+import com.atharva.erp_telecom.usage.UsageType;
+import com.atharva.erp_telecom.usage.UsageUnit;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+
+/**
+ * One row per usage record ever accepted. The unique key (source_system, source_event_id)
+ * is the mediation dedupe: a second insert of the same record fails in the database,
+ * whatever the Java code checked before.
+ */
+@Getter
+@Setter
+@Entity
+@Table(
+        name = "mediated_usage",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_mediated_usage_source",
+                columnNames = {"source_system", "source_event_id"}
+        ),
+        indexes = @Index(name = "ix_mediated_usage_status", columnList = "status")
+)
+public class MediatedUsageEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "source_system", nullable = false, length = 64)
+    private String sourceSystem;
+
+    @Column(name = "source_event_id", nullable = false, length = 64)
+    private String sourceEventId;
+
+    /** SHA-256 of the business fields; detects "same key, different payload". */
+    @Column(nullable = false, length = 64)
+    private String payloadHash;
+
+    @Column(nullable = false)
+    private int payloadMismatchCount = 0;
+
+    @Column(nullable = false, length = 50)
+    private String companyCode;
+
+    @Column(nullable = false, length = 64)
+    private String subscriberId;
+
+    @Column(nullable = false)
+    private Long contractId;
+
+    @Column(nullable = false)
+    private Long financeProfileId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private UsageType usageType;
+
+    /** As received from the source. */
+    @Column(nullable = false, precision = 19, scale = 6)
+    private BigDecimal quantity;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private UsageUnit unit;
+
+    /** Quantity converted to the usage type's canonical unit; this is what was rated. */
+    @Column(nullable = false, precision = 19, scale = 6)
+    private BigDecimal ratedQuantity;
+
+    @Column(nullable = false)
+    private Instant occurredAt;
+
+    @Column(nullable = false, precision = 19, scale = 6)
+    private BigDecimal ratePerUnit;
+
+    @Column(nullable = false, precision = 15, scale = 2)
+    private BigDecimal amount;
+
+    @Column(nullable = false, length = 3)
+    private String currencyCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 12)
+    private MediationStatus status;
+
+    private Long journalEntryId;
+
+    @CreationTimestamp
+    @Column(updatable = false)
+    private LocalDateTime createdOn;
+
+    @UpdateTimestamp
+    private LocalDateTime modifiedOn;
+}

@@ -1,0 +1,143 @@
+package com.atharva.erp_telecom.usage;
+
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
+import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.test.context.jdbc.Sql;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+/**
+ * Slice 1 end to end: Kafka message -> mediation -> rating -> journal, on real PostgreSQL
+ * (Testcontainers) and an in-process Kafka broker. Skipped, not failed, when Docker is not running.
+ *
+ * Ordering trick: all messages use the same key, so they land on one partition and are
+ * consumed in order. When the last ("sentinel") event is POSTED, every earlier message,
+ * including the duplicates, has been fully processed.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@EmbeddedKafka(partitions = 1, topics = {"usage.events.v1", "usage.events.v1.DLT"})
+@SpringBootTest(properties = {
+        "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "photon.usage.partitions=1"
+})
+@Sql(scripts = "/usage-slice1-seed.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
+class UsageSlice1IntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17");
+
+    private static final String TOPIC = "usage.events.v1";
+
+    @Autowired KafkaTemplate<String, String> kafka;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired EmbeddedKafkaBroker broker;
+
+    private static String json(String eventId, String subscriberId, String quantity) {
+        return """
+                {"schemaVersion":1,"eventId":"%s","sourceSystem":"SWITCH-PUNE-01","companyCode":"PHOTON_MH",
+                 "subscriberId":"%s","usageType":"VOICE","quantity":"%s","unit":"SECONDS",
+                 "occurredAt":"2026-12-10T10:15:30Z"}
+                """.formatted(eventId, subscriberId, quantity);
+    }
+
+    private void send(String eventId, String subscriberId, String quantity) {
+        kafka.send(TOPIC, "SUB-1001", json(eventId, subscriberId, quantity)).join();
+    }
+
+    private void awaitPosted(String eventId) {
+        await().atMost(Duration.ofSeconds(30)).until(() -> "POSTED".equals(status(eventId)));
+    }
+
+    private String status(String eventId) {
+        List<String> s = jdbc.queryForList(
+                "SELECT status FROM mediated_usage WHERE source_system='SWITCH-PUNE-01' AND source_event_id=?",
+                String.class, eventId);
+        return s.isEmpty() ? null : s.get(0);
+    }
+
+    private int journalCount(String eventId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM journal_entries WHERE idempotency_key=?", Integer.class,
+                "PHOTON_MH:UNBILLED_REVENUE_ACCRUED:SWITCH-PUNE-01:" + eventId);
+    }
+
+    @Test
+    void oneEventDeliveredTwiceGivesExactlyOneBalancedJournal() {
+        send("evt-A", "SUB-1001", "125");
+        send("evt-A", "SUB-1001", "125");      // redelivery
+        send("evt-A-sentinel", "SUB-1001", "1");
+        awaitPosted("evt-A-sentinel");
+
+        assertThat(status("evt-A")).isEqualTo("POSTED");
+        assertThat(journalCount("evt-A")).isEqualTo(1);
+
+        Map<String, Object> je = jdbc.queryForMap(
+                "SELECT id, total_debit, total_credit, finance_profile_id FROM journal_entries WHERE idempotency_key=?",
+                "PHOTON_MH:UNBILLED_REVENUE_ACCRUED:SWITCH-PUNE-01:evt-A");
+        assertThat((BigDecimal) je.get("total_debit")).isEqualByComparingTo("12.50");
+        assertThat((BigDecimal) je.get("total_credit")).isEqualByComparingTo("12.50");
+        assertThat(je.get("finance_profile_id")).isEqualTo("11");
+
+        List<Map<String, Object>> lines = jdbc.queryForList(
+                "SELECT account_code, entry_type, amount FROM journal_entry_lines WHERE journal_entry_id=? ORDER BY sort_order",
+                je.get("id"));
+        assertThat(lines).extracting(l -> l.get("account_code") + " " + l.get("entry_type"))
+                .containsExactly("1150 DEBIT", "4100 CREDIT");
+    }
+
+    @Test
+    void sameEventIdWithDifferentQuantityKeepsFirstVersionAndIsFlagged() {
+        send("evt-C", "SUB-1001", "125");
+        send("evt-C", "SUB-1001", "999");      // conflicting redelivery
+        send("evt-C-sentinel", "SUB-1001", "1");
+        awaitPosted("evt-C-sentinel");
+
+        assertThat(journalCount("evt-C")).isEqualTo(1);
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT amount, payload_mismatch_count FROM mediated_usage WHERE source_event_id='evt-C'");
+        assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("12.50");
+        assertThat(((Number) row.get("payload_mismatch_count")).intValue()).isEqualTo(1);
+    }
+
+    @Test
+    void unknownSubscriberGoesToDeadLetterTopicWithoutAJournal() {
+        Map<String, Object> props = KafkaTestUtils.consumerProps("dlt-check", "false", broker);
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        // consumerProps() defaults the key deserializer to Integer; our keys are subscriber ids
+        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        try (Consumer<String, String> consumer =
+                     new DefaultKafkaConsumerFactory<String, String>(props).createConsumer()) {
+            broker.consumeFromAnEmbeddedTopic(consumer, TOPIC + ".DLT");
+
+            send("evt-X", "SUB-UNKNOWN", "60");
+
+            ConsumerRecord<String, String> dead =
+                    KafkaTestUtils.getSingleRecord(consumer, TOPIC + ".DLT", Duration.ofSeconds(30));
+            assertThat(dead.value()).contains("evt-X");
+            assertThat(status("evt-X")).isNull();
+            assertThat(journalCount("evt-X")).isZero();
+        }
+    }
+}

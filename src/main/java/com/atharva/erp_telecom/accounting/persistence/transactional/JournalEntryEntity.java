@@ -59,6 +59,10 @@ public class JournalEntryEntity {
     @Column(name = "idempotency_key", length = 200)
     private String idempotencyKey;
 
+    /** Billing account (AR finance profile) this journal belongs to; lets reconciliation group by customer. */
+    @Column(name = "finance_profile_id", length = 50)
+    private String financeProfileId;
+
     // DR & CR totals for quick financial validation
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal totalDebit;

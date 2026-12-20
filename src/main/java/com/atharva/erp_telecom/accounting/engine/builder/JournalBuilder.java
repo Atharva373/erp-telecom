@@ -81,6 +81,7 @@ public class JournalBuilder {
         je.setSourceTransactionId(ctx.getSourceTransactionId());
         je.setSourceSystem(ctx.getSourceSystem());
         je.setIdempotencyKey(ctx.getIdempotencyKey());
+        je.setFinanceProfileId(ctx.getFinanceProfileId());
         return je;
     }
 

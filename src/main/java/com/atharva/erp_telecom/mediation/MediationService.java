@@ -1,0 +1,104 @@
+package com.atharva.erp_telecom.mediation;
+
+import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
+import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
+import com.atharva.erp_telecom.invoicing.persistence.masterdata.ChargePlan;
+import com.atharva.erp_telecom.rating.RatedUsage;
+import com.atharva.erp_telecom.rating.RatingService;
+import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
+import com.atharva.erp_telecom.salesorder.persistence.repository.ContractRepository;
+import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
+import com.atharva.erp_telecom.usage.InvalidUsageEventException;
+import com.atharva.erp_telecom.usage.UsageEvent;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Optional;
+
+/**
+ * Turns a raw usage event into a rated, deduplicated row tied to a subscription
+ * (Contract) and billing account (FinanceProfile).
+ */
+@Service
+@RequiredArgsConstructor
+public class MediationService {
+
+    private final MediatedUsageRepository repository;
+    private final ContractRepository contractRepository;
+    private final RatingService ratingService;
+    private final ZoneId ledgerZone;
+
+    public Optional<MediatedUsageEntity> find(UsageEvent event) {
+        return repository.findBySourceSystemAndSourceEventId(event.sourceSystem(), event.eventId());
+    }
+
+    /**
+     * Resolves the subscriber, rates the usage and inserts the row, in one transaction.
+     * A duplicate (source_system, source_event_id) makes saveAndFlush throw
+     * DataIntegrityViolationException; the transaction rolls back and the caller handles it.
+     */
+    @Transactional
+    public MediatedUsageEntity mediateAndRate(UsageEvent event) {
+        LocalDate usageDate = LocalDate.ofInstant(event.occurredAt(), ledgerZone);
+
+        Contract contract = contractRepository
+                .findActiveBySubscriberOn(event.subscriberId(), ContractStatus.ACTIVE, usageDate)
+                .orElseThrow(() -> new InvalidUsageEventException(
+                        "No ACTIVE contract for subscriberId=" + event.subscriberId() + " on " + usageDate));
+
+        FinanceProfile billingAccount = contract.getFinanceProfile();
+        if (billingAccount == null || billingAccount.getProfileType() != FinanceProfileType.AR
+                || !Boolean.TRUE.equals(billingAccount.getActive())) {
+            throw new InvalidUsageEventException("Contract " + contract.getContractNumber()
+                    + " has no active AR billing account");
+        }
+        // The billing account, not the event, decides which company books the revenue.
+        if (!event.companyCode().equals(billingAccount.getCompanyCode())) {
+            throw new InvalidUsageEventException("Event companyCode=" + event.companyCode()
+                    + " but billing account belongs to " + billingAccount.getCompanyCode());
+        }
+
+        ChargePlan plan = contract.getChargePlan();
+        if (plan == null) {
+            throw new InvalidUsageEventException("Contract " + contract.getContractNumber() + " has no charge plan");
+        }
+        if (!plan.getCurrency().equals(billingAccount.getCurrencyCode())) {
+            throw new InvalidUsageEventException("Charge plan currency " + plan.getCurrency()
+                    + " differs from billing account currency " + billingAccount.getCurrencyCode());
+        }
+
+        RatedUsage rated = ratingService.rate(event.usageType(), event.quantity(), event.unit(), plan.getRatePerUnit());
+
+        MediatedUsageEntity row = new MediatedUsageEntity();
+        row.setSourceSystem(event.sourceSystem());
+        row.setSourceEventId(event.eventId());
+        row.setPayloadHash(PayloadHash.of(event));
+        row.setCompanyCode(billingAccount.getCompanyCode());
+        row.setSubscriberId(event.subscriberId());
+        row.setContractId(contract.getContractId());
+        row.setFinanceProfileId(billingAccount.getFinanceProfileId());
+        row.setUsageType(event.usageType());
+        row.setQuantity(event.quantity());
+        row.setUnit(event.unit());
+        row.setRatedQuantity(rated.ratedQuantity());
+        row.setOccurredAt(event.occurredAt());
+        row.setRatePerUnit(rated.ratePerUnit());
+        row.setAmount(rated.amount());
+        row.setCurrencyCode(plan.getCurrency());
+        row.setStatus(rated.amount().signum() == 0 ? MediationStatus.ZERO_RATED : MediationStatus.RATED);
+        return repository.saveAndFlush(row);
+    }
+
+    @Transactional
+    public void markPosted(Long mediatedUsageId, Long journalEntryId) {
+        repository.updateStatus(mediatedUsageId, MediationStatus.POSTED, journalEntryId);
+    }
+
+    @Transactional
+    public void recordPayloadMismatch(Long mediatedUsageId) {
+        repository.incrementPayloadMismatch(mediatedUsageId);
+    }
+}
