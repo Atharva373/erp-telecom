@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -102,21 +101,29 @@ public class InvoiceItemService {
         BusinessEntity customer = orderItem.getOrder().getBusinessEntity();
         boolean isIntraState = customer.getRegion().equalsIgnoreCase(companyEntity.getStateCode());
 
-        Optional<TaxEntity> gstTaxOpt = taxRepository.findByTaxCode("GST_18");
-        if (gstTaxOpt.isEmpty()) return BigDecimal.ZERO;
-
-        TaxEntity taxEntity = gstTaxOpt.get();
+        // A missing tax row must stop the invoice: returning zero would bill the customer with no GST.
+        TaxEntity taxEntity = taxRepository.findByTaxCode(ORDER_GST_CODE)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Tax code " + ORDER_GST_CODE + " is not configured; cannot tax invoice items"));
         invoiceItemEntity.setTaxEntity(taxEntity);
 
-        double rate = isIntraState ?
-                taxEntity.getCgstPercentage() + taxEntity.getSgstPercentage() :
-                taxEntity.getIgstPercentage();
-        BigDecimal totalTaxPercentage = BigDecimal.valueOf(rate);
+        BigDecimal ratePercent = isIntraState
+                ? taxEntity.getCgstPercentage().add(taxEntity.getSgstPercentage())
+                : taxEntity.getIgstPercentage();
+        return taxOn(orderItem.getPrice(), orderItem.getQuantity(), ratePercent);
+    }
 
-        return orderItem.getPrice()
-                .multiply(BigDecimal.valueOf(orderItem.getQuantity()))
-                .multiply(totalTaxPercentage.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
-                .setScale(2, RoundingMode.HALF_UP);
+    static final String ORDER_GST_CODE = "GST_18";
+
+    /**
+     * Tax on price x quantity at ratePercent (e.g. 18 or 2.5). Only the final amount is rounded: rounding the rate
+     * first (18/100 to 2 places) would turn 2.5% into 3% and 0.25% into 0%.
+     */
+    static BigDecimal taxOn(BigDecimal price, int quantity, BigDecimal ratePercent) {
+        return price
+                .multiply(BigDecimal.valueOf(quantity))
+                .multiply(ratePercent)
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
 

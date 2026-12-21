@@ -55,10 +55,10 @@ class GstCalculatorTest {
     @Test
     void readsRatesFromTheTaxRowWithoutUsingItsThirtySixPercentTotal() {
         TaxEntity row = new TaxEntity();
-        row.setCgstPercentage(9.0);
-        row.setSgstPercentage(9.0);
-        row.setIgstPercentage(18.0);
-        assertThat(row.getTotalTaxPercentage()).isEqualTo(36.0); // the trap
+        row.setCgstPercentage(new BigDecimal("9"));
+        row.setSgstPercentage(new BigDecimal("9"));
+        row.setIgstPercentage(new BigDecimal("18"));
+        assertThat(row.getTotalTaxPercentage()).isEqualByComparingTo("36"); // the trap
 
         assertThat(GstCalculator.from(row).calculate(new BigDecimal("12.50"), "27", "27").total())
                 .isEqualByComparingTo("2.25");

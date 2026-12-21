@@ -1,5 +1,7 @@
 package com.atharva.erp_telecom.finance.dto;
 
+import java.math.BigDecimal;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -7,10 +9,10 @@ public class TaxResponse {
     private Long taxId;
     private String taxCode;
     private String taxName;
-    private Double cgstPercentage;
-    private Double sgstPercentage;
-    private Double igstPercentage;
-    private Double totalTaxPercentage;
+    private BigDecimal cgstPercentage;
+    private BigDecimal sgstPercentage;
+    private BigDecimal igstPercentage;
+    private BigDecimal totalTaxPercentage;
     private Boolean isActive;
     private String description;
     private LocalDate effectiveFrom;
@@ -42,35 +44,35 @@ public class TaxResponse {
         this.taxName = taxName;
     }
 
-    public Double getCgstPercentage() {
+    public BigDecimal getCgstPercentage() {
         return cgstPercentage;
     }
 
-    public void setCgstPercentage(Double cgstPercentage) {
+    public void setCgstPercentage(BigDecimal cgstPercentage) {
         this.cgstPercentage = cgstPercentage;
     }
 
-    public Double getSgstPercentage() {
+    public BigDecimal getSgstPercentage() {
         return sgstPercentage;
     }
 
-    public void setSgstPercentage(Double sgstPercentage) {
+    public void setSgstPercentage(BigDecimal sgstPercentage) {
         this.sgstPercentage = sgstPercentage;
     }
 
-    public Double getIgstPercentage() {
+    public BigDecimal getIgstPercentage() {
         return igstPercentage;
     }
 
-    public void setIgstPercentage(Double igstPercentage) {
+    public void setIgstPercentage(BigDecimal igstPercentage) {
         this.igstPercentage = igstPercentage;
     }
 
-    public Double getTotalTaxPercentage() {
+    public BigDecimal getTotalTaxPercentage() {
         return totalTaxPercentage;
     }
 
-    public void setTotalTaxPercentage(Double totalTaxPercentage) {
+    public void setTotalTaxPercentage(BigDecimal totalTaxPercentage) {
         this.totalTaxPercentage = totalTaxPercentage;
     }
 

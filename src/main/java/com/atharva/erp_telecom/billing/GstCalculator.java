@@ -39,12 +39,8 @@ public final class GstCalculator {
         }
     }
 
-    /** TaxEntity stores Double; BigDecimal.valueOf keeps 9.0 as 9.0 instead of a binary fraction. */
     public static GstCalculator from(TaxEntity tax) {
-        return new GstCalculator(
-                BigDecimal.valueOf(tax.getCgstPercentage()),
-                BigDecimal.valueOf(tax.getSgstPercentage()),
-                BigDecimal.valueOf(tax.getIgstPercentage()));
+        return new GstCalculator(tax.getCgstPercentage(), tax.getSgstPercentage(), tax.getIgstPercentage());
     }
 
     public GstBreakdown calculate(BigDecimal subtotal, String supplierStateCode, String placeOfSupplyStateCode) {

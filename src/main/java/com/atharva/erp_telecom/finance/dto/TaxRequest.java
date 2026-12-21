@@ -1,13 +1,15 @@
 package com.atharva.erp_telecom.finance.dto;
 
+import java.math.BigDecimal;
+
 import java.time.LocalDate;
 
 public class TaxRequest {
     private String taxCode;
     private String taxName;
-    private Double cgstPercentage;
-    private Double sgstPercentage;
-    private Double igstPercentage;
+    private BigDecimal cgstPercentage;
+    private BigDecimal sgstPercentage;
+    private BigDecimal igstPercentage;
     private Boolean isActive;
     private String description;
     private LocalDate effectiveFrom;
@@ -29,27 +31,27 @@ public class TaxRequest {
         this.taxName = taxName;
     }
 
-    public Double getCgstPercentage() {
+    public BigDecimal getCgstPercentage() {
         return cgstPercentage;
     }
 
-    public void setCgstPercentage(Double cgstPercentage) {
+    public void setCgstPercentage(BigDecimal cgstPercentage) {
         this.cgstPercentage = cgstPercentage;
     }
 
-    public Double getSgstPercentage() {
+    public BigDecimal getSgstPercentage() {
         return sgstPercentage;
     }
 
-    public void setSgstPercentage(Double sgstPercentage) {
+    public void setSgstPercentage(BigDecimal sgstPercentage) {
         this.sgstPercentage = sgstPercentage;
     }
 
-    public Double getIgstPercentage() {
+    public BigDecimal getIgstPercentage() {
         return igstPercentage;
     }
 
-    public void setIgstPercentage(Double igstPercentage) {
+    public void setIgstPercentage(BigDecimal igstPercentage) {
         this.igstPercentage = igstPercentage;
     }
 

@@ -1,5 +1,7 @@
 package com.atharva.erp_telecom.finance.persistence.masterdata;
 
+import java.math.BigDecimal;
+
 import jakarta.persistence.*;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -25,14 +27,14 @@ public class TaxEntity {
     @Column(nullable = false)
     private String taxName; // e.g., "Goods and Services TaxEntity"
 
-    @Column(nullable = false)
-    private Double cgstPercentage;
+    @Column(nullable = false, precision = 6, scale = 3)
+    private BigDecimal cgstPercentage;
 
-    @Column(nullable = false)
-    private Double sgstPercentage;
+    @Column(nullable = false, precision = 6, scale = 3)
+    private BigDecimal sgstPercentage;
 
-    @Column(nullable = false)
-    private Double igstPercentage;
+    @Column(nullable = false, precision = 6, scale = 3)
+    private BigDecimal igstPercentage;
 
     @Column(nullable = false)
     private Boolean isActive = true;
@@ -74,27 +76,27 @@ public class TaxEntity {
         this.taxName = taxName;
     }
 
-    public Double getCgstPercentage() {
+    public BigDecimal getCgstPercentage() {
         return cgstPercentage;
     }
 
-    public void setCgstPercentage(Double cgstPercentage) {
+    public void setCgstPercentage(BigDecimal cgstPercentage) {
         this.cgstPercentage = cgstPercentage;
     }
 
-    public Double getSgstPercentage() {
+    public BigDecimal getSgstPercentage() {
         return sgstPercentage;
     }
 
-    public void setSgstPercentage(Double sgstPercentage) {
+    public void setSgstPercentage(BigDecimal sgstPercentage) {
         this.sgstPercentage = sgstPercentage;
     }
 
-    public Double getIgstPercentage() {
+    public BigDecimal getIgstPercentage() {
         return igstPercentage;
     }
 
-    public void setIgstPercentage(Double igstPercentage) {
+    public void setIgstPercentage(BigDecimal igstPercentage) {
         this.igstPercentage = igstPercentage;
     }
 
@@ -154,7 +156,7 @@ public class TaxEntity {
         this.effectiveTo = effectiveTo;
     }
 
-    public Double getTotalTaxPercentage() {
-        return cgstPercentage + sgstPercentage + igstPercentage;
+    public BigDecimal getTotalTaxPercentage() {
+        return cgstPercentage.add(sgstPercentage).add(igstPercentage);
     }
 }
