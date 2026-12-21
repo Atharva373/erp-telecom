@@ -3,8 +3,10 @@ package com.atharva.erp_telecom.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.ErrorResponse;
@@ -159,10 +161,18 @@ public class GlobalExceptionHandler {
     // The client gets a plain message; the details (message and stack trace) go only to the server log, because
     // they can reveal SQL, table names, class names and data.
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Object> handleGeneral(Exception ex, HttpServletRequest request) throws Exception {
-        if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
-            // Let Spring Security answer these with 403 / 401 instead of turning them into a 500.
-            throw ex;
+    public ResponseEntity<Object> handleGeneral(Exception ex, HttpServletRequest request) {
+        // @PreAuthorize failures land here because this handler catches Exception; answer them as Spring Security
+        // would (rethrowing sends the request to /error, which loses the cause and answers 401).
+        if (ex instanceof AccessDeniedException) {
+            return buildResponse(HttpStatus.FORBIDDEN, "You do not have permission for this action.");
+        }
+        if (ex instanceof AuthenticationException) {
+            return buildResponse(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+        if (ex instanceof HttpMessageNotReadableException || ex instanceof TypeMismatchException) {
+            // Unreadable JSON body or a parameter of the wrong type: the client's mistake, not a server error.
+            return buildResponse(HttpStatus.BAD_REQUEST, "Malformed request: the body or a parameter could not be read.");
         }
         if (ex instanceof ErrorResponse springError) {
             // Spring MVC's own errors (bad JSON, missing parameter, wrong method...) keep their 4xx status.

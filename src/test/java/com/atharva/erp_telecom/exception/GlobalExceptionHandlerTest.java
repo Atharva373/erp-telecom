@@ -3,6 +3,8 @@ package com.atharva.erp_telecom.exception;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -10,7 +12,6 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Unexpected errors reach the client without internals; security and Spring MVC errors keep their status. */
 class GlobalExceptionHandlerTest {
@@ -19,7 +20,7 @@ class GlobalExceptionHandlerTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/orders/checkout");
 
     @Test
-    void unexpectedErrorHidesMessageAndStackTrace() throws Exception {
+    void unexpectedErrorHidesMessageAndStackTrace() {
         ResponseEntity<Object> response = handler.handleGeneral(
                 new IllegalStateException("relation \"orders\" does not exist"), request);
 
@@ -29,13 +30,20 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void accessDeniedIsLeftToSpringSecurity() {
-        AccessDeniedException denied = new AccessDeniedException("Access Denied");
-        assertThatThrownBy(() -> handler.handleGeneral(denied, request)).isSameAs(denied);
+    void accessDeniedIs403() {
+        assertThat(handler.handleGeneral(new AccessDeniedException("Access Denied"), request)
+                .getStatusCode().value()).isEqualTo(403);
     }
 
     @Test
-    void springClientErrorsKeepTheirStatus() throws Exception {
+    void unreadableBodyIs400() {
+        HttpMessageNotReadableException bad = new HttpMessageNotReadableException(
+                "JSON parse error", new MockHttpInputMessage(new byte[0]));
+        assertThat(handler.handleGeneral(bad, request).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    void springClientErrorsKeepTheirStatus() {
         ResponseEntity<Object> response = handler.handleGeneral(
                 new HttpRequestMethodNotSupportedException(HttpMethod.PUT.name()), request);
 
