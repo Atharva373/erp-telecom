@@ -54,6 +54,7 @@ class UsageSlice1IntegrationTest {
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired JdbcTemplate jdbc;
     @Autowired EmbeddedKafkaBroker broker;
+    @Autowired DevUsageController devController;
 
     private static String json(String eventId, String subscriberId, String quantity) {
         return """
@@ -139,5 +140,22 @@ class UsageSlice1IntegrationTest {
             assertThat(status("evt-X")).isNull();
             assertThat(journalCount("evt-X")).isZero();
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void devEndpointsPublishAnEventAndShowTheJournal() throws Exception {
+        var sent = devController.publish(json("evt-D", "SUB-1001", "125"));
+        assertThat(sent.getStatusCode().value()).isEqualTo(202);
+        assertThat(sent.getBody()).containsEntry("key", "SUB-1001");
+        awaitPosted("evt-D");
+
+        var found = devController.status("SWITCH-PUNE-01", "evt-D");
+        assertThat(found.getStatusCode().value()).isEqualTo(200);
+        Map<String, Object> journal = (Map<String, Object>) found.getBody().get("journal");
+        assertThat(journal.get("balanced")).isEqualTo(true);
+        assertThat((List<Map<String, Object>>) journal.get("lines")).hasSize(2);
+
+        assertThat(devController.status("SWITCH-PUNE-01", "nope").getStatusCode().value()).isEqualTo(404);
     }
 }
