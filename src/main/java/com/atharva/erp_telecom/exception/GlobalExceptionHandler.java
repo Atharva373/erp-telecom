@@ -13,8 +13,18 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import com.atharva.erp_telecom.exception.custom_exceptions.*;
 import org.springframework.web.context.request.WebRequest;
@@ -156,6 +166,49 @@ public class GlobalExceptionHandler {
                 exception.getMessage()
         );
         return new ResponseEntity<>(errorResponse,HttpStatus.NOT_FOUND);
+    }
+
+    // @Valid on a request body failed: 400 with one message per field.
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Object> handleInvalidBody(MethodArgumentNotValidException ex) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+            fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
+        }
+        ex.getBindingResult().getGlobalErrors()
+                .forEach(error -> fieldErrors.putIfAbsent(error.getObjectName(), error.getDefaultMessage()));
+        return validationResponse("fieldErrors", fieldErrors);
+    }
+
+    // Constraints on method parameters (e.g. @NotEmpty List<@Valid CurrencyRequest>) failed. Without this handler the
+    // catch-all below would answer 500.
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<Object> handleInvalidParameters(HandlerMethodValidationException ex) {
+        List<String> errors = new ArrayList<>();
+        for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+            String prefix = result.getContainerIndex() != null ? "[" + result.getContainerIndex() + "]." : "";
+            if (result instanceof ParameterErrors parameterErrors) {
+                for (FieldError error : parameterErrors.getFieldErrors()) {
+                    errors.add(prefix + error.getField() + ": " + error.getDefaultMessage());
+                }
+            } else {
+                String name = result.getMethodParameter().getParameterName();
+                for (MessageSourceResolvable error : result.getResolvableErrors()) {
+                    errors.add(prefix + name + ": " + error.getDefaultMessage());
+                }
+            }
+        }
+        return validationResponse("errors", errors);
+    }
+
+    private ResponseEntity<Object> validationResponse(String detailKey, Object details) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now());
+        body.put("status", HttpStatus.BAD_REQUEST.value());
+        body.put("error", HttpStatus.BAD_REQUEST.getReasonPhrase());
+        body.put("message", "Validation failed");
+        body.put(detailKey, details);
+        return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
 
     // Generic method for handling anything else that the sever is unable to handle.

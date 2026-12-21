@@ -1,6 +1,7 @@
 package com.atharva.erp_telecom.billing;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -86,6 +87,7 @@ class BillRunIntegrationTest {
     }
 
     @Test
+    @WithMockUser(roles = "ADMIN") // step 5 calls the ADMIN-only dev controller
     void billsPostedUsageOnceClearsUnbilledAndResumesAfterACrash() {
         sendAndAwaitPosted("bill-1", "SUB-1001", "125");   // 12.50
         sendAndAwaitPosted("bill-2", "SUB-1001", "60");    //  6.00

@@ -1,6 +1,9 @@
 package com.atharva.erp_telecom.finance.api;
 
+import com.atharva.erp_telecom.finance.dto.CurrencyRequest;
 import com.atharva.erp_telecom.finance.service.CurrencyService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,7 +23,7 @@ public class CurrencyController {
     }
     @PreAuthorize("hasAnyRole('ADMIN','CONSULTANT')")
     @PostMapping
-    public ResponseEntity<List<CurrencyEntity>> create(@RequestBody List<CurrencyEntity> currencies) {
+    public ResponseEntity<List<CurrencyEntity>> create(@RequestBody @NotEmpty List<@Valid CurrencyRequest> currencies) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(currencyService.create(currencies));
     }

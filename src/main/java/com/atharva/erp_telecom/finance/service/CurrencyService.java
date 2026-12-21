@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.finance.service;
 
+import com.atharva.erp_telecom.finance.dto.CurrencyRequest;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CurrencyEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.CurrencyRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,8 +20,21 @@ public class CurrencyService {
     }
 
 
+    /** Creates the currencies from client requests; the client never supplies an entity directly. */
     @Transactional
-    public List<CurrencyEntity> create(List<CurrencyEntity> currencies) {
+    public List<CurrencyEntity> create(List<CurrencyRequest> requests) {
+        List<CurrencyEntity> currencies = requests == null ? List.of() : requests.stream().map(r -> {
+            CurrencyEntity entity = new CurrencyEntity();
+            entity.setCurrencyCode(r.currencyCode());
+            entity.setCurrencyName(r.currencyName());
+            entity.setDecimalPlaces(r.decimalPlaces());
+            entity.setSymbol(r.symbol());
+            return entity;
+        }).toList();
+        return saveNew(currencies);
+    }
+
+    private List<CurrencyEntity> saveNew(List<CurrencyEntity> currencies) {
 
         if (currencies == null || currencies.isEmpty()) {
             throw new IllegalArgumentException("CurrencyEntity list cannot be empty");

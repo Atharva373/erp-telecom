@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,6 +23,8 @@ import java.util.Map;
  * /dev/usage it only exists when photon.dev.endpoints.enabled=true and still needs a JWT.
  * The scheduled BillRunJob and this endpoint call the same BillRunService.
  */
+// ADMIN only: a bill run issues and posts invoices for every due account.
+@PreAuthorize("hasRole('ADMIN')")
 @RestController
 @RequestMapping("/dev/billing")
 @RequiredArgsConstructor

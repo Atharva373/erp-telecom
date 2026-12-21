@@ -1,11 +1,14 @@
 package com.atharva.erp_telecom.iam.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import jakarta.validation.constraints.NotBlank;
 
 // Note: there is deliberately no 'roles' field. Public registration cannot choose roles; ADMINs assign them separately.
 public class RegisterRequest {
     @JsonAlias("username")
+    @NotBlank
     private String userName;
+    @NotBlank
     private String password;
     private String userFirstName;
     private String userLastName;

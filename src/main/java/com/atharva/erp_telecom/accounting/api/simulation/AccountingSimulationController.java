@@ -6,6 +6,7 @@ import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntry
 import com.atharva.erp_telecom.accounting.service.AccountingService;
 import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 
 @lombok.extern.slf4j.Slf4j
+@PreAuthorize("hasRole('ADMIN')")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("accounting/simulate")

@@ -6,7 +6,6 @@ import jakarta.persistence.*;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
-import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,7 +13,6 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "taxes")
 @EntityListeners(AuditingEntityListener.class)
-@PreAuthorize("hasAnyRole('ADMIN','CONSULTANT','AGENT','MANAGER')")
 public class TaxEntity {
 
     @Id

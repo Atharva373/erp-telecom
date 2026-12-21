@@ -19,6 +19,7 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -168,6 +169,7 @@ class UsageSlice1IntegrationTest {
     }
 
     @Test
+    @WithMockUser(roles = "ADMIN") // the dev controllers are ADMIN-only
     @SuppressWarnings("unchecked")
     void devEndpointsPublishAnEventAndShowTheJournal() throws Exception {
         var sent = devController.publish(json("evt-D", "SUB-1001", "125"));

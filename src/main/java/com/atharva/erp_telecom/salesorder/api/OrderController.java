@@ -68,6 +68,8 @@ public class OrderController {
     // 🔄 UPDATE ORDER STATUS
     // ---------------------------
 
+    // Changing an order's status drives billing and accounting, so only an ADMIN may do it.
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/{orderId}/status")
     public ResponseEntity<?> updateOrderStatus(
             @PathVariable Long orderId,

@@ -113,7 +113,8 @@ public class InvoiceItemService {
         return taxOn(orderItem.getPrice(), orderItem.getQuantity(), ratePercent);
     }
 
-    static final String ORDER_GST_CODE = "GST_18";
+    // GST_STANDARD: CGST 9 + SGST 9 intra-state, IGST 18 inter-state (the row the seeds and the dev DB carry).
+    static final String ORDER_GST_CODE = "GST_STANDARD";
 
     /**
      * Tax on price x quantity at ratePercent (e.g. 18 or 2.5). Only the final amount is rounded: rounding the rate
