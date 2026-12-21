@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEntity, Long> {
@@ -14,6 +16,36 @@ public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEnti
     @Modifying
     @Query("UPDATE MediatedUsageEntity m SET m.status = :status, m.journalEntryId = :journalId WHERE m.id = :id")
     int updateStatus(@Param("id") Long id, @Param("status") MediationStatus status, @Param("journalId") Long journalId);
+
+    /**
+     * Usage the bill run should put on this billing account's invoice: posted to the ledger, not yet
+     * billed, and used on or before the cycle end. No lower bound, so late usage from an earlier
+     * cycle is billed now instead of being lost (KDD-24).
+     */
+    @Query("""
+        SELECT m FROM MediatedUsageEntity m
+        WHERE m.financeProfileId = :financeProfileId
+          AND m.status = com.atharva.erp_telecom.mediation.MediationStatus.POSTED
+          AND m.billedInvoiceId IS NULL
+          AND m.occurredAt < :usedBefore
+        ORDER BY m.occurredAt
+    """)
+    List<MediatedUsageEntity> findUnbilled(@Param("financeProfileId") Long financeProfileId,
+                                           @Param("usedBefore") Instant usedBefore);
+
+    /**
+     * Marks usage as billed, only where it is still unbilled. Returns how many rows changed: fewer than
+     * asked means another bill run got there first, and the caller rolls back.
+     */
+    @Modifying
+    @Query("""
+        UPDATE MediatedUsageEntity m
+        SET m.status = com.atharva.erp_telecom.mediation.MediationStatus.BILLED, m.billedInvoiceId = :invoiceId
+        WHERE m.id IN :ids
+          AND m.status = com.atharva.erp_telecom.mediation.MediationStatus.POSTED
+          AND m.billedInvoiceId IS NULL
+    """)
+    int markBilled(@Param("ids") List<Long> ids, @Param("invoiceId") Long invoiceId);
 
     @Modifying
     @Query("UPDATE MediatedUsageEntity m SET m.payloadMismatchCount = m.payloadMismatchCount + 1 WHERE m.id = :id")

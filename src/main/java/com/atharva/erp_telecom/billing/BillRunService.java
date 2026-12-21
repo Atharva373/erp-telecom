@@ -1,0 +1,277 @@
+package com.atharva.erp_telecom.billing;
+
+import com.atharva.erp_telecom.accounting.domain.event.UsageInvoiceAccountingEvent;
+import com.atharva.erp_telecom.accounting.service.AccountingService;
+import com.atharva.erp_telecom.accounting.service.PostingResult;
+import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
+import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
+import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
+import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
+import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
+import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
+import com.atharva.erp_telecom.finance.persistence.repository.TaxRepository;
+import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
+import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEntity;
+import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
+import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
+import com.atharva.erp_telecom.mediation.MediatedUsageRepository;
+import jakarta.persistence.EntityManager;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The bill run: turns POSTED usage into one GST invoice per billing account per cycle, then posts
+ * the invoice journal (slice 2 design, "Flow" and "Safety").
+ *
+ * <ol>
+ *   <li>Post invoices an earlier run left in ISSUED (crash recovery).</li>
+ *   <li>For each billing account whose cycle closes on the run date, in its own try/catch:
+ *       collect unbilled usage, build the invoice, and in transaction A save it as ISSUED and mark
+ *       its usage BILLED.</li>
+ *   <li>Post the INVOICE_GENERATED journal outside any transaction (ADR 0001).</li>
+ *   <li>In transaction B, set the invoice to POSTED with its journal id.</li>
+ * </ol>
+ *
+ * Safe to run twice or concurrently: unique (finance_profile_id, cycle_end) allows one invoice per
+ * account and cycle, markBilled only takes still-unbilled rows, and the ledger key allows one
+ * journal per invoice.
+ */
+@Slf4j
+@Service
+public class BillRunService {
+
+    static final String GST_TAX_CODE = "GST_STANDARD";
+
+    private final BillingAccountRepository billingAccounts;
+    private final MediatedUsageRepository usage;
+    private final InvoiceRepository invoices;
+    private final TaxRepository taxes;
+    private final CompanyRepository companies;
+    private final InvoiceNumberGenerator invoiceNumbers;
+    private final AccountingService accountingService;
+    private final TransactionTemplate tx;
+    private final EntityManager em;
+    private final ZoneId ledgerZone;
+
+    public BillRunService(BillingAccountRepository billingAccounts, MediatedUsageRepository usage,
+                          InvoiceRepository invoices, TaxRepository taxes, CompanyRepository companies,
+                          InvoiceNumberGenerator invoiceNumbers, AccountingService accountingService,
+                          TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
+        this.billingAccounts = billingAccounts;
+        this.usage = usage;
+        this.invoices = invoices;
+        this.taxes = taxes;
+        this.companies = companies;
+        this.invoiceNumbers = invoiceNumbers;
+        this.accountingService = accountingService;
+        this.tx = tx;
+        this.em = em;
+        this.ledgerZone = ledgerZone;
+    }
+
+    public BillRunResult run(LocalDate runDate) {
+        log.info("Bill run started for runDate={}", runDate);
+        List<String> numbers = new ArrayList<>();
+        int resumed = 0, created = 0, skipped = 0, failed = 0, due = 0;
+
+        // 1. Crash recovery first: invoices saved by an earlier run whose journal is not confirmed.
+        for (InvoiceEntity issued : invoices.findByStatusAndFinanceProfileIdNotNullOrderByInvoiceId(InvoiceStatus.ISSUED)) {
+            try {
+                post(issued);
+                resumed++;
+                numbers.add(issued.getInvoiceNumber());
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("Could not post ISSUED invoice {}; it stays ISSUED for the next run", issued.getInvoiceNumber(), e);
+            }
+        }
+
+        // 2. New invoices for every account whose cycle closes today. One failure never stops the run.
+        for (FinanceProfile account : billingAccounts.findActiveBillingAccounts()) {
+            Optional<BillCycle> cycle = BillCycle.closingOn(account.getBillCycleDay(), runDate);
+            if (cycle.isEmpty()) {
+                continue;
+            }
+            due++;
+            try {
+                Optional<InvoiceEntity> invoice = issue(account, cycle.get());
+                if (invoice.isEmpty()) {
+                    skipped++;
+                    continue;
+                }
+                created++;
+                numbers.add(invoice.get().getInvoiceNumber());
+                try {
+                    post(invoice.get());
+                } catch (RuntimeException e) {
+                    failed++;
+                    log.warn("Invoice {} issued but not posted; the next run will post it",
+                            invoice.get().getInvoiceNumber(), e);
+                }
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("Bill run failed for billing account {}", account.getFinanceProfileId(), e);
+            }
+        }
+
+        BillRunResult result = new BillRunResult(runDate, due, created, resumed, skipped, failed, numbers);
+        log.info("Bill run finished: {}", result);
+        return result;
+    }
+
+    /**
+     * Transaction A: save the invoice as ISSUED and mark its usage BILLED, together or not at all.
+     * Empty when there is nothing to bill or another run already billed this account and cycle.
+     */
+    Optional<InvoiceEntity> issue(FinanceProfile account, BillCycle cycle) {
+        Long accountId = account.getFinanceProfileId();
+        if (invoices.findByFinanceProfileIdAndCycleEnd(accountId, cycle.end()).isPresent()) {
+            log.info("Billing account {} already invoiced for cycle ending {}", accountId, cycle.end());
+            return Optional.empty();
+        }
+
+        // Usage on or before the cycle end, in the ledger time zone: strictly before the next day starts.
+        var usedBefore = cycle.end().plusDays(1).atStartOfDay(ledgerZone).toInstant();
+        List<MediatedUsageEntity> rows = usage.findUnbilled(accountId, usedBefore);
+        if (rows.isEmpty()) {
+            log.info("Billing account {} has no unbilled usage up to {}; no invoice", accountId, cycle.end());
+            return Optional.empty();
+        }
+
+        List<UsageInvoiceLine> lines = UsageInvoiceLine.group(rows);
+        BigDecimal subtotal = UsageInvoiceLine.subtotal(lines);
+        TaxEntity tax = gstRate(cycle.end());
+        GstBreakdown gst = GstCalculator.from(tax)
+                .calculate(subtotal, supplierState(account.getCompanyCode()), account.getPlaceOfSupplyStateCode());
+        String number = invoiceNumbers.next(account.getCompanyCode());
+        List<Long> rowIds = rows.stream().map(MediatedUsageEntity::getId).toList();
+
+        try {
+            return Optional.of(tx.execute(status -> {
+                InvoiceEntity invoice = newInvoice(number, account, cycle, lines, subtotal, gst, tax);
+                invoices.saveAndFlush(invoice);   // unique (finance_profile_id, cycle_end) checked here
+                int marked = usage.markBilled(rowIds, invoice.getInvoiceId());
+                if (marked != rowIds.size()) {
+                    // Another run billed some of these rows after we read them: undo everything.
+                    throw new ConcurrentBillingException(accountId, rowIds.size(), marked);
+                }
+                return invoice;
+            }));
+        } catch (DataIntegrityViolationException | ConcurrentBillingException e) {
+            log.info("Billing account {} cycle {} billed by a concurrent run; skipped ({})",
+                    accountId, cycle.end(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** Post the journal outside any transaction, then transaction B marks the invoice POSTED. */
+    void post(InvoiceEntity invoice) {
+        UsageInvoiceAccountingEvent event = UsageInvoiceAccountingEvent.builder()
+                .sourceTransactionId(UsageInvoiceAccountingEvent.SOURCE_SYSTEM + ":" + invoice.getInvoiceNumber())
+                .companyCode(invoice.getCompanyCode())
+                .currencyCode(invoice.getCurrencyCode())
+                .financeProfileId(String.valueOf(invoice.getFinanceProfileId()))
+                .invoiceId(invoice.getInvoiceId())
+                .amount(invoice.getSubTotal())
+                .cgstAmount(zeroIfNull(invoice.getCgstAmount()))
+                .sgstAmount(zeroIfNull(invoice.getSgstAmount()))
+                .igstAmount(zeroIfNull(invoice.getIgstAmount()))
+                .postingDate(invoice.getInvoiceDate())
+                .build();
+
+        PostingResult result = accountingService.process(event);
+        Long journalId = result.journal().getId();
+        tx.executeWithoutResult(status -> {
+            InvoiceEntity fresh = invoices.findById(invoice.getInvoiceId()).orElseThrow();
+            fresh.setStatus(InvoiceStatus.POSTED);
+            fresh.setJournalEntryId(journalId);
+        });
+        invoice.setStatus(InvoiceStatus.POSTED);
+        invoice.setJournalEntryId(journalId);
+        log.info("Invoice {} POSTED, journal {}{}", invoice.getInvoiceNumber(), journalId,
+                result.duplicate() ? " (journal already existed)" : "");
+    }
+
+    private InvoiceEntity newInvoice(String number, FinanceProfile account, BillCycle cycle,
+                                     List<UsageInvoiceLine> lines, BigDecimal subtotal, GstBreakdown gst,
+                                     TaxEntity tax) {
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setInvoiceNumber(number);
+        // A reference is enough for the foreign key; it does not load the customer.
+        invoice.setBusinessEntity(em.getReference(BusinessEntity.class,
+                account.getBusinessEntity().getBusinessEntityId()));
+        invoice.setFinanceProfileId(account.getFinanceProfileId());
+        invoice.setCompanyCode(account.getCompanyCode());
+        invoice.setCurrencyCode(account.getCurrencyCode());
+        invoice.setCycleStart(cycle.start());
+        invoice.setCycleEnd(cycle.end());
+        // Dated at the end of the cycle, so the journal lands in the same period as the usage.
+        invoice.setInvoiceDate(cycle.end().atTime(LocalTime.of(23, 59, 59)));
+        int termDays = account.getPaymentTermDays() == null ? 0 : account.getPaymentTermDays();
+        invoice.setDueDate(cycle.end().plusDays(termDays));
+        invoice.setStatus(InvoiceStatus.ISSUED);
+        invoice.setSubTotal(subtotal);
+        invoice.setCgstAmount(gst.cgst());
+        invoice.setSgstAmount(gst.sgst());
+        invoice.setIgstAmount(gst.igst());
+        invoice.setTaxTotal(gst.total());
+        invoice.setTotalAmount(subtotal.add(gst.total()));
+
+        int n = 1;
+        for (UsageInvoiceLine line : lines) {
+            InvoiceItemEntity item = new InvoiceItemEntity();
+            item.setInvoiceItemNumber(number + "-" + n++);
+            item.setUsageType(line.usageType());
+            item.setQuantity(line.records());
+            item.setUsageQuantity(line.quantity());
+            item.setUnitPrice(line.averageRate());
+            item.setBaseAmount(line.amount());
+            // GST is computed once on the invoice subtotal (KDD-27), not per line.
+            item.setTaxAmount(BigDecimal.ZERO);
+            item.setTotalAmount(line.amount());
+            item.setTaxEntity(tax);
+            invoice.addItem(item);
+        }
+        return invoice;
+    }
+
+    private TaxEntity gstRate(LocalDate onDate) {
+        TaxEntity tax = taxes.findByTaxCode(GST_TAX_CODE)
+                .orElseThrow(() -> new IllegalStateException("Tax " + GST_TAX_CODE + " is not configured"));
+        boolean effective = Boolean.TRUE.equals(tax.getActive())
+                && (tax.getEffectiveFrom() == null || !tax.getEffectiveFrom().isAfter(onDate))
+                && (tax.getEffectiveTo() == null || !tax.getEffectiveTo().isBefore(onDate));
+        if (!effective) {
+            throw new IllegalStateException("Tax " + GST_TAX_CODE + " is not effective on " + onDate);
+        }
+        return tax;
+    }
+
+    private String supplierState(String companyCode) {
+        return companies.findByCompanyCode(companyCode)
+                .map(CompanyEntity::getStateCode)
+                .orElseThrow(() -> new IllegalStateException("Company " + companyCode + " not found"));
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** Thrown inside transaction A to roll it back when another run billed the same usage first. */
+    static class ConcurrentBillingException extends RuntimeException {
+        ConcurrentBillingException(Long accountId, int expected, int marked) {
+            super("billing account " + accountId + ": expected to mark " + expected + " usage rows, marked " + marked);
+        }
+    }
+}
