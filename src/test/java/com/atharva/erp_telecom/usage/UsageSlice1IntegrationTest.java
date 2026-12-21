@@ -1,5 +1,12 @@
 package com.atharva.erp_telecom.usage;
 
+import com.atharva.erp_telecom.accounting.engine.builder.JournalBuilder;
+import com.atharva.erp_telecom.accounting.engine.context.PostingContext;
+import com.atharva.erp_telecom.accounting.engine.context.PostingVariableKey;
+import com.atharva.erp_telecom.accounting.engine.resolver.PostingRuleResolver;
+import com.atharva.erp_telecom.accounting.enums.AccountingEventType;
+import com.atharva.erp_telecom.accounting.persistence.repository.PostingPeriodRepository;
+import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -15,12 +22,14 @@ import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +64,10 @@ class UsageSlice1IntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired EmbeddedKafkaBroker broker;
     @Autowired DevUsageController devController;
+    @Autowired PostingRuleResolver ruleResolver;
+    @Autowired JournalBuilder journalBuilder;
+    @Autowired PostingPeriodRepository periods;
+    @Autowired TransactionTemplate tx;
 
     private static String json(String eventId, String subscriberId, String quantity) {
         return """
@@ -157,5 +170,43 @@ class UsageSlice1IntegrationTest {
         assertThat((List<Map<String, Object>>) journal.get("lines")).hasSize(2);
 
         assertThat(devController.status("SWITCH-PUNE-01", "nope").getStatusCode().value()).isEqualTo(404);
+    }
+
+    /**
+     * Slice 2 step 1: the seeded INVOICE_GENERATED rule turns an invoice into a balanced journal
+     * that clears 1150 into 1100 and never touches 4100. Nothing is saved; only the rule is checked.
+     */
+    @Test
+    void seededInvoiceRuleBuildsBalancedJournalForIntraAndInterStateGst() {
+        List<String> intra = buildInvoiceJournal("12.50", "1.13", "1.12", "0");
+        assertThat(intra).containsExactly("1100 DEBIT 14.75", "1150 CREDIT 12.50",
+                "2210 CREDIT 1.13", "2220 CREDIT 1.12");
+
+        List<String> inter = buildInvoiceJournal("12.50", "0", "0", "2.25");
+        assertThat(inter).containsExactly("1100 DEBIT 14.75", "1150 CREDIT 12.50", "2230 CREDIT 2.25");
+    }
+
+    private List<String> buildInvoiceJournal(String net, String cgst, String sgst, String igst) {
+        return tx.execute(status -> {
+            PostingContext ctx = PostingContext.builder()
+                    .sourceTransactionId("INV-TEST").sourceSystem("BILLRUN").companyCode("PHOTON_MH")
+                    .currencyCode("INR").eventType(AccountingEventType.INVOICE_GENERATED)
+                    .postingDate(LocalDateTime.of(2026, 12, 31, 23, 0)).financeProfileId("11")
+                    .build();
+            BigDecimal tax = new BigDecimal(cgst).add(new BigDecimal(sgst)).add(new BigDecimal(igst));
+            ctx.putVar(PostingVariableKey.AMOUNT, new BigDecimal(net));
+            ctx.putVar(PostingVariableKey.TAX_AMOUNT, tax);
+            ctx.putVar(PostingVariableKey.CGST_AMOUNT, new BigDecimal(cgst));
+            ctx.putVar(PostingVariableKey.SGST_AMOUNT, new BigDecimal(sgst));
+            ctx.putVar(PostingVariableKey.IGST_AMOUNT, new BigDecimal(igst));
+
+            JournalEntryEntity je = journalBuilder.build(ctx, ruleResolver.resolveRule(ctx),
+                    periods.findByCompany_CompanyCodeAndFiscalYearAndPostingPeriod("PHOTON_MH", 2026, 12).orElseThrow());
+
+            assertThat(je.getTotalDebit()).isEqualByComparingTo(je.getTotalCredit());
+            return je.getLines().stream()
+                    .map(l -> l.getAccountCode() + " " + l.getEntryType() + " " + l.getAmount().toPlainString())
+                    .toList();
+        });
     }
 }

@@ -1,6 +1,7 @@
 -- Minimal master data for the slice 1 integration test (fresh Testcontainers PostgreSQL).
 -- One company, one customer with one postpaid contract on a 0.10 INR/second voice rate,
--- the two GL accounts, the UNBILLED_REVENUE_ACCRUED posting rule and an open December 2026 period.
+-- the GL accounts, the UNBILLED_REVENUE_ACCRUED and INVOICE_GENERATED posting rules, the GST_STANDARD
+-- tax row and an open December 2026 period.
 
 INSERT INTO companies (company_id, company_code, company_name, state_code, currency_code, parent, created_on, updated_on)
 VALUES (1, 'PHOTON_MH', 'Photon Networks LLP - Maharashtra', '27', 'INR', false, NOW(), NOW());
@@ -14,8 +15,8 @@ VALUES (1, '1150', 'Unbilled Receivables', 'ASSET', 'ACCOUNTS_RECEIVABLE', 'DEBI
 
 INSERT INTO finance_profile (finance_profile_id, business_entity_id, profile_type, profile_code, control_account_id,
                              currency_code, payment_term_days, credit_check_required, active, company_code, bill_cycle_day,
-                             created_on, modified_on)
-VALUES (11, 1, 'AR', 'AR-IND-INR-001', 1, 'INR', 15, false, true, 'PHOTON_MH', 1, NOW(), NOW());
+                             place_of_supply_state_code, created_on, modified_on)
+VALUES (11, 1, 'AR', 'AR-IND-INR-001', 1, 'INR', 15, false, true, 'PHOTON_MH', 1, '27', NOW(), NOW());
 
 INSERT INTO product (product_id, product_code, product_name, product_category, active, bundle, created_on, updated_on)
 VALUES (1, 'POSTPAID_499', 'Postpaid 499', 'MOBILE', true, false, NOW(), NOW());
@@ -42,3 +43,29 @@ VALUES (1, 1, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
 
 INSERT INTO posting_periods (id, company_id, fiscal_year, posting_period, status, period_start, period_end, created_on)
 VALUES (1, 1, 2026, 12, 'OPEN', '2026-12-01 00:00:00', '2026-12-31 23:59:59', NOW());
+
+-- ---------------------------------------------------------------------------------------------
+-- Slice 2 billing master data: AR and GST output accounts, the GST_STANDARD rate and the
+-- INVOICE_GENERATED posting rule. The invoice journal moves the billed amount out of
+-- Unbilled Receivables into Accounts Receivable and adds GST output. It does NOT credit 4100:
+-- revenue was already booked by UNBILLED_REVENUE_ACCRUED when the usage was rated.
+-- ---------------------------------------------------------------------------------------------
+INSERT INTO chart_of_accounts (id, account_code, account_name, category, subtype, normal_balance, active, effective_from, created_on)
+VALUES (3, '1100', 'Accounts Receivable', 'ASSET', 'ACCOUNTS_RECEIVABLE', 'DEBIT', true, '2026-01-01', NOW()),
+       (4, '2210', 'CGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW()),
+       (5, '2220', 'SGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW()),
+       (6, '2230', 'IGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW());
+-- CGST and SGST apply together (9 + 9) for an intra-state supply; IGST (18) applies alone for
+-- inter-state. Never add all three: TaxEntity.getTotalTaxPercentage() would say 36.
+INSERT INTO taxes (tax_id, tax_code, tax_name, cgst_percentage, sgst_percentage, igst_percentage, is_active,
+                   description, effective_from, created_on, updated_on)
+VALUES (1, 'GST_STANDARD', 'GST 18% (telecom services)', 9, 9, 18, true,
+        'Standard GST for telecom services, SAC 9984', '2026-01-01', NOW(), NOW());
+INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)
+VALUES (2, 'USAGE_INVOICE', 'INVOICE_GENERATED', 'Usage invoice: unbilled to billed, plus GST output', true, '2026-01-01', NOW());
+INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
+VALUES (3, 2, 3, 'DEBIT', 10, '#AMOUNT + #TAX_AMOUNT', NOW()),
+       (4, 2, 1, 'CREDIT', 20, '#AMOUNT', NOW()),
+       (5, 2, 4, 'CREDIT', 30, '#CGST_AMOUNT', NOW()),
+       (6, 2, 5, 'CREDIT', 31, '#SGST_AMOUNT', NOW()),
+       (7, 2, 6, 'CREDIT', 32, '#IGST_AMOUNT', NOW());
