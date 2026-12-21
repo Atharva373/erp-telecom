@@ -31,7 +31,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void accessDeniedIs403() {
-        assertThat(handler.handleGeneral(new AccessDeniedException("Access Denied"), request)
+        assertThat(handler.handleAccessDenied(new AccessDeniedException("Access Denied"))
                 .getStatusCode().value()).isEqualTo(403);
     }
 

@@ -79,9 +79,10 @@ public class GlobalExceptionHandler {
         Map<String, Object> body = new HashMap<>();
         body.put("error", "Access Denied. Insufficient Privilege.");
         body.put("timestamp", LocalDateTime.now());
-        body.put("status", HttpStatus.UNAUTHORIZED.value());
+        // 403, not 401: the caller is authenticated but lacks the role.
+        body.put("status", HttpStatus.FORBIDDEN.value());
         body.put("message", exception.getMessage());
-        return new ResponseEntity<>(body, HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(body, HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -162,11 +163,7 @@ public class GlobalExceptionHandler {
     // they can reveal SQL, table names, class names and data.
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleGeneral(Exception ex, HttpServletRequest request) {
-        // @PreAuthorize failures land here because this handler catches Exception; answer them as Spring Security
-        // would (rethrowing sends the request to /error, which loses the cause and answers 401).
-        if (ex instanceof AccessDeniedException) {
-            return buildResponse(HttpStatus.FORBIDDEN, "You do not have permission for this action.");
-        }
+        // Access denied has its own handler above (403). Authentication errors raised inside a controller are 401.
         if (ex instanceof AuthenticationException) {
             return buildResponse(HttpStatus.UNAUTHORIZED, "Authentication required.");
         }
