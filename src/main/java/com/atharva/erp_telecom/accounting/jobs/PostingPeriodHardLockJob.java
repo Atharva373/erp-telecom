@@ -20,7 +20,7 @@ public class PostingPeriodHardLockJob {
     @Scheduled(cron = "0 0 2 * * *") // daily 2 AM
     @Transactional
     public void hardLockPeriods() {
-        repository.findEligibleForHardLock(LocalDateTime.now().toLocalDate())
+        repository.findEligibleForHardLock(LocalDateTime.now().toLocalDate().atStartOfDay())
                 .forEach(period -> period.setStatus(PeriodStatus.LOCKED));
     }
 }

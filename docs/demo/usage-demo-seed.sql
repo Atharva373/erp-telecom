@@ -33,3 +33,9 @@ VALUES (1, 1, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
        (2, 1, 2, 'CREDIT', 20, '#AMOUNT', NOW()) ON CONFLICT DO NOTHING;
 INSERT INTO posting_periods (id, company_id, fiscal_year, posting_period, status, period_start, period_end, created_on)
 VALUES (1, 1, 2026, 12, 'OPEN', '2026-12-01 00:00:00', '2026-12-31 23:59:59', NOW()) ON CONFLICT DO NOTHING;
+-- Posting period policy for PHOTON_MH: the every-minute PostingBoundaryMonitorJob needs one per company
+-- that has an open period, otherwise it logs "No active Posting Period Policy found" on every run.
+INSERT INTO posting_period_policy (id, company_code, buffer_before_end_minutes, buffer_after_start_minutes,
+                                   soft_close_after_minutes, hard_lock_after_days, allow_backdated_posting,
+                                   allow_future_posting, effective_from, created_on)
+VALUES (1, 'PHOTON_MH', 5, 10, 0, 7, false, false, '2026-01-01', NOW()) ON CONFLICT DO NOTHING;

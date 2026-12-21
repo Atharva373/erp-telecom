@@ -31,8 +31,12 @@ public interface PostingPeriodRepository extends JpaRepository<PostingPeriodEnti
             PeriodStatus status
     );
 
+    // JOIN FETCH loads the company in the same query: the scheduled PostingBoundaryMonitorJob reads
+    // period.getCompany().getCompanyCode() after the repository call returns, when there is no open
+    // Hibernate session any more, so a lazy company proxy would throw LazyInitializationException.
     @Query("""
     SELECT p FROM PostingPeriodEntity p
+    JOIN FETCH p.company
     WHERE p.periodStart <= :now
       AND (p.periodEnd IS NULL OR p.periodEnd >= :now)
     """)
@@ -63,16 +67,19 @@ public interface PostingPeriodRepository extends JpaRepository<PostingPeriodEnti
     SELECT p FROM PostingPeriodEntity p
     WHERE p.periodEnd < :today
 """)
+    // periodEnd is a LocalDateTime column, so the parameter must be LocalDateTime too (callers pass the
+    // start of today). A LocalDate here made the 5-minute soft-close job fail on every run.
     List<PostingPeriodEntity> findEligibleForSoftClose(
-            @Param("today") LocalDate today
+            @Param("today") LocalDateTime today
     );
 
     @Query("""
     SELECT p FROM PostingPeriodEntity p
     WHERE p.periodEnd < :cutoffDate
 """)
+    // Same LocalDateTime rule as findEligibleForSoftClose.
     List<PostingPeriodEntity> findEligibleForHardLock(
-            @Param("cutoffDate") LocalDate cutoffDate
+            @Param("cutoffDate") LocalDateTime cutoffDate
     );
 
 

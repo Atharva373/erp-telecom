@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -14,6 +15,7 @@ import java.util.Set;
 @Setter
 @Getter
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Table(name="users")
 public class User {
     @Id
@@ -39,13 +41,16 @@ public class User {
     @Column(name = "enabled")
     private Boolean enabled = true; // Made the default value as true
 
+    // Both timestamps are filled by Spring Data auditing (@EntityListeners above + @EnableJpaAuditing),
+    // the same way as every other entity. They used to be insertable = false and relied on MySQL filling
+    // them; Postgres has no such default for updated_time, so registration failed with a NOT NULL violation.
     @CreatedDate
-    @Column(name = "create_time",nullable = false,updatable = false,insertable = false,
+    @Column(name = "create_time",nullable = false,updatable = false,
     columnDefinition = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     private LocalDateTime createTime;
 
     @LastModifiedDate
-    @Column(name = "updated_time",nullable = false,insertable = false)
+    @Column(name = "updated_time",nullable = false)
     private LocalDateTime updatedTime;
 
     // Reverted back to the older version for setter.

@@ -23,7 +23,7 @@ public class PostingPeriodSoftCloseJob {
     @Transactional
     public void softClosePeriods() {
         List<PostingPeriodEntity> toClose =
-                repository.findEligibleForSoftClose(LocalDate.now());
+                repository.findEligibleForSoftClose(LocalDate.now().atStartOfDay());
 
         for (PostingPeriodEntity period : toClose) {
             period.setStatus(PeriodStatus.CLOSED); // optional flag for reporting
