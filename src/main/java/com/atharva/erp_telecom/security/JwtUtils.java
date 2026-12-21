@@ -3,6 +3,7 @@ package com.atharva.erp_telecom.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
@@ -69,12 +70,27 @@ import java.util.function.Function;
 @Component
 public class JwtUtils {
 
-    private final String JWT_SECRET_KEY = "cd4b16da2a14e803dd7efcf18e92464e77314958368634a6c5309c3042df14ca";
+    // HS512 needs a key of at least 512 bits.
+    static final int MIN_SECRET_BYTES = 64;
+
     private final long JWT_TOKEN_VALIDITY =  60 * 60 * 1000;
 
-    // Method to generate signing-key (Object of type Key) using the secret key which Java JWT(JJWT) requires.
+    // The signing key comes from configuration (security.jwt.secret, JWT_SECRET outside dev), never from source code:
+    // anyone who can read a key in the repo can sign a token for any user, ADMIN included.
+    private final Key signKey;
+
+    public JwtUtils(@Value("${security.jwt.secret}") String secret) {
+        byte[] bytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("security.jwt.secret must be at least " + MIN_SECRET_BYTES
+                    + " bytes for HS512 (got " + bytes.length + "). Set JWT_SECRET.");
+        }
+        this.signKey = Keys.hmacShaKeyFor(bytes);
+    }
+
+    // Method to return the signing-key (Object of type Key) which Java JWT(JJWT) requires.
     private Key getSignKey() {
-        return Keys.hmacShaKeyFor(JWT_SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+        return signKey;
     }
 
     public String generateToken(UserDetails userDetails){
@@ -127,7 +143,7 @@ public class JwtUtils {
                     .setSubject("atharva")
                     .setIssuedAt(new Date())
                     .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60))
-                    .signWith(getSignKey(), SignatureAlgorithm.HS256)
+                    .signWith(getSignKey(), SignatureAlgorithm.HS512)
                     .compact();
 
 
