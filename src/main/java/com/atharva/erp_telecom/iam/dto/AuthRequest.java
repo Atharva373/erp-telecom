@@ -1,6 +1,10 @@
 package com.atharva.erp_telecom.iam.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 public class AuthRequest {
+    // Login and register both accept "username" and "userName", so a client using either spelling gets a real answer instead of a 401 that looks like a wrong password.
+    @JsonAlias("userName")
     private String username;
     private String password;
 

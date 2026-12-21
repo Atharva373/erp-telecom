@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Set;
 
+@lombok.extern.slf4j.Slf4j
 @RestController
 @RequestMapping("/users")
 public class UserAuthController {
@@ -48,9 +49,9 @@ public class UserAuthController {
     // Endpoint to authenticate an exiting user and return a JWT token
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@RequestBody AuthRequest authRequest){
-        System.out.println("Inside the login controller...\nUsername: "+authRequest.getUsername()+"\tPassword: "+authRequest.getPassword());
+        // Never log the password or the token: logs are shipped, kept and read by many people.
+        log.info("Login attempt for user={}", authRequest.getUsername());
         String jwtToken = userAuthService.authenticate(authRequest.getUsername(),authRequest.getPassword());
-        System.out.println("Token returned to the controller...\nToken: "+jwtToken);
         return new ResponseEntity<>(new AuthResponse(jwtToken),HttpStatus.OK);
     }
 }

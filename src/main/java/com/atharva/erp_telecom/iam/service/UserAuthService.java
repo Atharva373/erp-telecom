@@ -24,6 +24,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@lombok.extern.slf4j.Slf4j
 public class UserAuthService {
 
     // Every self-registered user gets only this role. Any other role has to be granted by an ADMIN (see assignRoles()).
@@ -95,18 +96,17 @@ public class UserAuthService {
             This authentication manager is responsible for checking if the credentials match or not. It implicitly calls
             the wrapper UserService Service and findByUserName() method
          */
-        System.out.println("Before authenticating...");
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(username, password)
             );
         } catch (BadCredentialsException e) {
+            log.info("Login failed for user={}", username);
             throw new InvalidCredentialsException("Invalid username or password, please verify.");
         }
-        System.out.println("After authenticating...");
         UserDetails userDetails = userService.loadUserByUsername(username);
         String token = jwtUtils.generateToken(userDetails);
-        System.out.println("Token: "+ token);
+        log.info("Login succeeded for user={}", username);
         return token;
     }
 }
