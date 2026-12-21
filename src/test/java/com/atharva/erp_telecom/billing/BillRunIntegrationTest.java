@@ -48,6 +48,7 @@ class BillRunIntegrationTest {
     @Autowired BillRunService billRun;
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DevBillingController devBilling;
 
     private void sendAndAwaitPosted(String eventId, String subscriberId, String seconds) {
         kafka.send("usage.events.v1", subscriberId, """
@@ -135,6 +136,19 @@ class BillRunIntegrationTest {
         assertThat(after.get("journal_entry_id")).isEqualTo(journalId);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journal_entries WHERE event_type='INVOICE_GENERATED' AND finance_profile_id='11'",
                 Integer.class)).isEqualTo(1);
+
+        // Step 5: the dev endpoints Postman uses.
+        BillRunResult viaRest = devBilling.run(LocalDate.parse("2026-12-31"));
+        assertThat(viaRest.invoicesCreated()).isZero();
+        var view = devBilling.invoice(after.get("invoice_number").toString());
+        assertThat(view.getStatusCode().value()).isEqualTo(200);
+        assertThat(view.getBody()).containsEntry("status", com.atharva.erp_telecom.invoicing.enums.InvoiceStatus.POSTED);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> journal = (Map<String, Object>) view.getBody().get("journal");
+        assertThat(journal.get("balanced")).isEqualTo(true);
+        assertThat((List<?>) journal.get("lines")).hasSize(4);
+        assertThat((List<?>) view.getBody().get("lines")).hasSize(1);
+        assertThat(devBilling.invoice("INV-NOPE").getStatusCode().value()).isEqualTo(404);
     }
 
     @Test
