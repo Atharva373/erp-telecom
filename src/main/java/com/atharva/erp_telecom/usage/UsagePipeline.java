@@ -54,7 +54,8 @@ public class UsagePipeline {
         }
 
         return switch (row.getStatus()) {
-            case POSTED -> UsageOutcome.DUPLICATE;
+            // BILLED is later than POSTED: a redelivery after the bill run is still just a duplicate.
+            case POSTED, BILLED -> UsageOutcome.DUPLICATE;
             case ZERO_RATED -> UsageOutcome.ZERO_RATED;
             case RATED -> post(row);
         };

@@ -19,7 +19,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "invoice")
+@Table(
+        name = "invoice",
+        // One usage invoice per billing account and cycle. Order invoices leave both columns
+        // NULL, and Postgres treats NULLs as distinct, so they never collide.
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_invoice_billing_account_cycle",
+                columnNames = {"finance_profile_id", "cycle_end"}
+        )
+)
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 @Setter
@@ -36,8 +44,9 @@ public class InvoiceEntity {
     @JoinColumn(name = "business_entity_id", nullable = false)
     private BusinessEntity businessEntity;
 
+    // Optional since slice 2: usage invoices come from a bill run, not from an order.
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_id", nullable = false)
+    @JoinColumn(name = "order_id")
     @JsonBackReference
     private Order order;
 
@@ -59,8 +68,42 @@ public class InvoiceEntity {
     @Column(nullable = false)
     private LocalDate dueDate;
 
-    @Column(nullable = false)
-    private InvoiceStatus status; // e.g., CREATED, PAID, CANCELLED
+    // Stored by name: an ordinal column breaks silently when a value is added in the middle.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private InvoiceStatus status; // e.g., CREATED, PAID, CANCELLED, ISSUED, POSTED
+
+    // ---- Usage invoice fields (slice 2); NULL on order invoices ----
+
+    /** The billing account (AR FinanceProfile) this invoice bills. */
+    @Column(name = "finance_profile_id")
+    private Long financeProfileId;
+
+    @Column(length = 50)
+    private String companyCode;
+
+    @Column(length = 3)
+    private String currencyCode;
+
+    /** First and last day of the bill cycle, both inclusive. */
+    @Column(name = "cycle_start")
+    private LocalDate cycleStart;
+
+    @Column(name = "cycle_end")
+    private LocalDate cycleEnd;
+
+    /** GST split of taxTotal: CGST + SGST for an intra-state supply, IGST for inter-state. */
+    @Column(precision = 15, scale = 2)
+    private BigDecimal cgstAmount;
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal sgstAmount;
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal igstAmount;
+
+    /** The INVOICE_GENERATED journal, set when the invoice moves to POSTED. */
+    private Long journalEntryId;
 
     @Column(length = 1000)
     private String remarks;

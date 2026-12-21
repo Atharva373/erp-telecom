@@ -6,5 +6,7 @@ public enum MediationStatus {
     /** Journal exists and its id is stored on the row. */
     POSTED,
     /** Amount rounded to 0.00; nothing to post. */
-    ZERO_RATED
+    ZERO_RATED,
+    /** Included on an invoice; billedInvoiceId says which. Set in the same transaction that saves the invoice. */
+    BILLED
 }

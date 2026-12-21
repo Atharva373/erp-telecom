@@ -7,6 +7,13 @@ import com.atharva.erp_telecom.accounting.engine.resolver.PostingRuleResolver;
 import com.atharva.erp_telecom.accounting.enums.AccountingEventType;
 import com.atharva.erp_telecom.accounting.persistence.repository.PostingPeriodRepository;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
+import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
+import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
+import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
+import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEntity;
+import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
+import com.atharva.erp_telecom.mediation.MediationStatus;
+import jakarta.persistence.EntityManager;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -21,6 +28,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -29,11 +37,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -68,6 +78,8 @@ class UsageSlice1IntegrationTest {
     @Autowired JournalBuilder journalBuilder;
     @Autowired PostingPeriodRepository periods;
     @Autowired TransactionTemplate tx;
+    @Autowired InvoiceRepository invoices;
+    @Autowired EntityManager em;
 
     private static String json(String eventId, String subscriberId, String quantity) {
         return """
@@ -208,5 +220,63 @@ class UsageSlice1IntegrationTest {
                     .map(l -> l.getAccountCode() + " " + l.getEntryType() + " " + l.getAmount().toPlainString())
                     .toList();
         });
+    }
+
+    /**
+     * Slice 2 step 2: a usage invoice needs no order, stores its status by name, and the database
+     * allows only one invoice per billing account and cycle. A usage row can be marked BILLED.
+     */
+    @Test
+    void usageInvoiceModelAllowsOneInvoicePerBillingAccountAndCycle() {
+        Long id = tx.execute(status -> invoices.save(usageInvoice("INV-STEP2-1")).getInvoiceId());
+
+        assertThat(jdbc.queryForObject("SELECT status FROM invoice WHERE invoice_id=?", String.class, id))
+                .isEqualTo("ISSUED");
+        assertThat(jdbc.queryForObject("SELECT usage_type FROM invoice_items WHERE invoice_id=?", String.class, id))
+                .isEqualTo("VOICE");
+
+        assertThatThrownBy(() -> tx.execute(status -> invoices.saveAndFlush(usageInvoice("INV-STEP2-2"))))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_invoice_billing_account_cycle");
+
+        send("evt-B", "SUB-1001", "60");
+        awaitPosted("evt-B");
+        jdbc.update("UPDATE mediated_usage SET status=?, billed_invoice_id=? WHERE source_event_id='evt-B'",
+                MediationStatus.BILLED.name(), id);
+        assertThat(status("evt-B")).isEqualTo("BILLED");
+
+        jdbc.update("DELETE FROM invoice_items WHERE invoice_id=?", id);
+        jdbc.update("DELETE FROM invoice WHERE invoice_id=?", id);
+    }
+
+    private InvoiceEntity usageInvoice(String number) {
+        InvoiceEntity inv = new InvoiceEntity();
+        inv.setInvoiceNumber(number);
+        inv.setBusinessEntity(em.getReference(BusinessEntity.class, 1L));
+        inv.setFinanceProfileId(11L);
+        inv.setCompanyCode("PHOTON_MH");
+        inv.setCurrencyCode("INR");
+        inv.setCycleStart(LocalDate.of(2026, 12, 1));
+        inv.setCycleEnd(LocalDate.of(2026, 12, 31));
+        inv.setInvoiceDate(LocalDateTime.of(2027, 1, 1, 1, 0));
+        inv.setDueDate(LocalDate.of(2027, 1, 16));
+        inv.setStatus(InvoiceStatus.ISSUED);
+        inv.setSubTotal(new BigDecimal("12.50"));
+        inv.setTaxTotal(new BigDecimal("2.25"));
+        inv.setCgstAmount(new BigDecimal("1.13"));
+        inv.setSgstAmount(new BigDecimal("1.12"));
+        inv.setTotalAmount(new BigDecimal("14.75"));
+
+        InvoiceItemEntity line = new InvoiceItemEntity();
+        line.setInvoiceItemNumber(number + "-1");
+        line.setUsageType(UsageType.VOICE);
+        line.setQuantity(1);
+        line.setUsageQuantity(new BigDecimal("125"));
+        line.setUnitPrice(new BigDecimal("0.10"));
+        line.setBaseAmount(new BigDecimal("12.50"));
+        line.setTaxAmount(new BigDecimal("2.25"));
+        line.setTotalAmount(new BigDecimal("14.75"));
+        inv.addItem(line);
+        return inv;
     }
 }

@@ -90,6 +90,17 @@ class UsagePipelineTest {
     }
 
     @Test
+    void alreadyBilledEventDoesNothing() {
+        // Redelivered after the bill run: must not re-rate, re-post or touch the invoice.
+        when(mediation.find(event)).thenReturn(Optional.of(row(MediationStatus.BILLED)));
+
+        assertThat(pipeline.handle(event)).isEqualTo(UsageOutcome.DUPLICATE);
+
+        verify(mediation, never()).mediateAndRate(any());
+        verifyNoInteractions(accounting);
+    }
+
+    @Test
     void ratedButUnpostedRowResumesPostingWithoutReRating() {
         // Crash after step 1 committed: the row exists in RATED.
         when(mediation.find(event)).thenReturn(Optional.of(row(MediationStatus.RATED)));

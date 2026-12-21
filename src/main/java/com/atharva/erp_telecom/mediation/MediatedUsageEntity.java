@@ -26,7 +26,11 @@ import java.time.LocalDateTime;
                 name = "uk_mediated_usage_source",
                 columnNames = {"source_system", "source_event_id"}
         ),
-        indexes = @Index(name = "ix_mediated_usage_status", columnList = "status")
+        indexes = {
+                @Index(name = "ix_mediated_usage_status", columnList = "status"),
+                // The bill run's lookup: POSTED, not yet billed, for one billing account.
+                @Index(name = "ix_mediated_usage_billing", columnList = "finance_profile_id, status, billed_invoice_id")
+        }
 )
 public class MediatedUsageEntity {
 
@@ -92,6 +96,10 @@ public class MediatedUsageEntity {
     private MediationStatus status;
 
     private Long journalEntryId;
+
+    /** The invoice that billed this usage; NULL until the bill run picks it up. */
+    @Column(name = "billed_invoice_id")
+    private Long billedInvoiceId;
 
     @CreationTimestamp
     @Column(updatable = false)
