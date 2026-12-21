@@ -106,6 +106,17 @@ public class OrderService {
         return "Order status updated to: " + orderStatus;
     }
 
+    /** Deletes the order; false when there is no order with that id. */
+    @Transactional
+    public boolean deleteOrder(Long orderId) {
+        Optional<Order> orderOpt = orderRepository.findById(orderId);
+        if (orderOpt.isEmpty()) {
+            return false;
+        }
+        orderRepository.delete(orderOpt.get());
+        return true;
+    }
+
     // Helper Method:
     private BigDecimal calculateOrderItemTotalAmount(List<OrderItem> orderItems) {
         return orderItems.stream()

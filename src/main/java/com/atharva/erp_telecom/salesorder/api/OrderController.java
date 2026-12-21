@@ -3,11 +3,8 @@ package com.atharva.erp_telecom.salesorder.api;
 
 import com.atharva.erp_telecom.salesorder.dto.OrderCheckoutRequest;
 import com.atharva.erp_telecom.salesorder.dto.OrderResponse;
-import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
 import com.atharva.erp_telecom.salesorder.enums.OrderStatus;
-import com.atharva.erp_telecom.salesorder.persistence.repository.OrderRepository;
 import com.atharva.erp_telecom.salesorder.service.OrderService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,18 +18,15 @@ import java.util.Optional;
 public class OrderController {
 
     private final OrderService orderService;
-    private final OrderRepository orderRepository;
 
-    @Autowired
-
-    public OrderController(OrderService orderService, OrderRepository orderRepository) {
+    public OrderController(OrderService orderService) {
         this.orderService = orderService;
-        this.orderRepository = orderRepository;
     }
 
     // ---------------------------
     // 🛒 CREATE / CHECKOUT ORDER
     // ---------------------------
+    // Anything other than a bad request goes to GlobalExceptionHandler, which logs it and returns a plain 500.
     @PostMapping("/checkout")
     public ResponseEntity<?> createOrder(@RequestBody OrderCheckoutRequest orderCheckoutRequest) {
         try {
@@ -40,9 +34,6 @@ public class OrderController {
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body("Invalid request: " + e.getMessage());
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body("Error creating order: " + e.getMessage());
         }
     }
 
@@ -92,13 +83,10 @@ public class OrderController {
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{orderId}")
     public ResponseEntity<?> deleteOrder(@PathVariable Long orderId) {
-        Optional<Order> orderOpt = orderRepository.findById(orderId);
-        if (orderOpt.isEmpty()) {
+        if (!orderService.deleteOrder(orderId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("Order not found with ID: " + orderId);
         }
-
-        orderRepository.delete(orderOpt.get());
         return ResponseEntity.ok("Order deleted successfully.");
     }
 

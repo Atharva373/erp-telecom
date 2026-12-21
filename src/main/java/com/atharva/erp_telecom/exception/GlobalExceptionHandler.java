@@ -2,13 +2,16 @@ package com.atharva.erp_telecom.exception;
 
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import com.atharva.erp_telecom.exception.custom_exceptions.*;
@@ -16,6 +19,7 @@ import org.springframework.web.context.request.WebRequest;
 
 // The primary objective of this class will be to handle all the custom exceptions.
 // This @RestControllerAdvice is only triggered when exceptions are propagated to and from the controller.
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -151,9 +155,23 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(errorResponse,HttpStatus.NOT_FOUND);
     }
 
-    // Generic method for handling anything else that the sever is unable to handle
+    // Generic method for handling anything else that the sever is unable to handle.
+    // The client gets a plain message; the details (message and stack trace) go only to the server log, because
+    // they can reveal SQL, table names, class names and data.
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Object> handleGeneral(Exception ex) {
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error: " + ex.getMessage() + Arrays.toString(ex.getStackTrace()));
+    public ResponseEntity<Object> handleGeneral(Exception ex, HttpServletRequest request) throws Exception {
+        if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
+            // Let Spring Security answer these with 403 / 401 instead of turning them into a 500.
+            throw ex;
+        }
+        if (ex instanceof ErrorResponse springError) {
+            // Spring MVC's own errors (bad JSON, missing parameter, wrong method...) keep their 4xx status.
+            HttpStatus status = HttpStatus.resolve(springError.getStatusCode().value());
+            if (status != null && status.is4xxClientError()) {
+                return buildResponse(status, springError.getBody().getDetail());
+            }
+        }
+        log.error("Unhandled error on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error. The details are in the server log.");
     }
 }

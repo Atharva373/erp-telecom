@@ -24,7 +24,6 @@ public class InvoicePostingContextFactory implements PostingContextFactory{
                         .financeProfileId(invoice.getFinanceProfileId())
                         .financeProfileType(invoice.getFinanceProfileType())
                         .build();
-        System.out.println(context);
         context.putVar(PostingVariableKey.AMOUNT,invoice.getAmount());
         context.putVar(PostingVariableKey.TAX_AMOUNT,invoice.getTaxAmount());
         context.putVar(PostingVariableKey.INVOICE_ID,invoice.getInvoiceId());

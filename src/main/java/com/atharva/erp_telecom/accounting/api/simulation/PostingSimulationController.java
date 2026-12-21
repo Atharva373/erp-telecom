@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@lombok.extern.slf4j.Slf4j
 @RestController
 @RequestMapping("/accounting/posting")
 @PreAuthorize("hasAnyRole('ADMIN','FINANCE')")
@@ -22,7 +23,7 @@ public class PostingSimulationController {
 
     @PostMapping("/simulate")
     public JournalEntryEntity preview(@RequestBody PostingContext ctx) {
-        System.out.println("Context:"+ctx);
+        log.debug("Posting preview for {}", ctx);
         return postingEngine.simulate(ctx);
     }
 }

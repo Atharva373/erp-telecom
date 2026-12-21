@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 
+@lombok.extern.slf4j.Slf4j
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("accounting/simulate")
@@ -33,7 +34,7 @@ public class AccountingSimulationController {
                         .amount(BigDecimal.valueOf(1000))
                         .taxAmount(BigDecimal.valueOf(180))
                         .build();
-        System.out.println(event);
+        log.debug("Simulating accounting event {}", event);
         return accountingService.simulate(event);
     }
     // The /payment simulation endpoint moved back to the payment work-in-progress (git stash "payment-wip"):
