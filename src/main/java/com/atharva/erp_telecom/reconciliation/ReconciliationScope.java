@@ -1,5 +1,7 @@
 package com.atharva.erp_telecom.reconciliation;
 
+import com.atharva.erp_telecom.usage.UsageRetryService;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,7 +20,7 @@ import java.time.ZoneId;
 public record ReconciliationScope(LocalDate asOf, Instant usedBefore, LocalDateTime postedBefore,
                                   LocalDateTime stuckBefore) {
 
-    static final Duration GRACE = Duration.ofMinutes(15);
+    static final Duration GRACE = UsageRetryService.STUCK_AFTER;
 
     public static ReconciliationScope of(LocalDate asOf, Instant now, ZoneId ledgerZone) {
         LocalDateTime nextDay = asOf.plusDays(1).atStartOfDay();

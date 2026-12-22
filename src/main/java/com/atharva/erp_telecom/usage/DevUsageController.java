@@ -43,6 +43,7 @@ public class DevUsageController {
     private final MediatedUsageRepository mediatedUsageRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final ObjectMapper objectMapper;
+    private final UsageRetryService usageRetryService;
 
     @Value("${photon.usage.topic}")
     private String topic;
@@ -64,6 +65,12 @@ public class DevUsageController {
         out.put("offset", result.getRecordMetadata().offset());
         out.put("key", key);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(out);
+    }
+
+    /** Posts usage that has been RATED for more than 15 minutes. Safe to call again. */
+    @PostMapping("/retries")
+    public UsageRetryResult retryStuck() {
+        return usageRetryService.retryStuck();
     }
 
     /** Mediation row and, once posted, the journal entry with its lines. 404 until the listener has processed it. */

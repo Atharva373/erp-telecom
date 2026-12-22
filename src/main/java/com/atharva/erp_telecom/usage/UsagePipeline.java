@@ -63,7 +63,11 @@ public class UsagePipeline {
         };
     }
 
-    private UsageOutcome post(MediatedUsageEntity row) {
+    /**
+     * Step 2 on its own: posts a RATED row and marks it POSTED. DUPLICATE means the journal existed already.
+     * Also the entry point for retrying stuck usage. Call it outside a transaction, like handle().
+     */
+    UsageOutcome post(MediatedUsageEntity row) {
         PostingResult result = accountingService.process(toAccountingEvent(row));
         // The journal's own date, not the one just asked for: a resumed row may have been posted earlier.
         mediationService.markPosted(row.getId(), result.journal().getId(), result.journal().getPostingDate());

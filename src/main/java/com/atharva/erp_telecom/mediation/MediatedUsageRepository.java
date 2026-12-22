@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.mediation;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +14,10 @@ import java.util.Optional;
 public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEntity, Long> {
 
     Optional<MediatedUsageEntity> findBySourceSystemAndSourceEventId(String sourceSystem, String sourceEventId);
+
+    /** One page of rows in a status that were created before a moment, continuing after an id. */
+    List<MediatedUsageEntity> findByStatusAndCreatedOnBeforeAndIdGreaterThanOrderById(
+            MediationStatus status, LocalDateTime createdBefore, Long afterId, Limit limit);
 
     @Modifying
     @Query("""
