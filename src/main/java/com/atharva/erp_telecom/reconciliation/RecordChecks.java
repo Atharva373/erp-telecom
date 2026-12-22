@@ -41,16 +41,29 @@ public class RecordChecks {
     private static final int BILLING_GRACE_DAYS = 2;
 
     // A rejection is settled once the same event has become usage, for example after a corrected resend.
+    // An event sent several times is one problem, so its messages share one finding with the newest reason.
+    // Unreadable messages carry no event id to share, so each keeps its own.
     private static final String C1 = """
-            SELECT 'rejected:' || r.id AS record_ref, NULL AS billing_account,
-                   NULL::numeric AS expected, NULL::numeric AS actual,
-                   COALESCE(r.source_system || ':' || r.source_event_id, 'Unreadable message')
-                       || ' rejected: ' || COALESCE(r.reason, 'no reason recorded') AS message
-            FROM rejected_usage r
-            WHERE r.original_timestamp < :usedBefore
-              AND NOT EXISTS (SELECT 1 FROM mediated_usage m
-                              WHERE m.source_system = r.source_system AND m.source_event_id = r.source_event_id)
-            ORDER BY r.id
+            WITH open_rejection AS (
+                SELECT r.*, CASE WHEN r.source_system IS NULL OR r.source_event_id IS NULL THEN r.id END AS unreadable_id
+                FROM rejected_usage r
+                WHERE r.original_timestamp < :usedBefore
+                  AND NOT EXISTS (SELECT 1 FROM mediated_usage m
+                                  WHERE m.source_system = r.source_system AND m.source_event_id = r.source_event_id)
+            ), event AS (
+                SELECT DISTINCT ON (source_system, source_event_id, unreadable_id) *,
+                       COUNT(*) OVER (PARTITION BY source_system, source_event_id, unreadable_id) AS messages
+                FROM open_rejection
+                ORDER BY source_system, source_event_id, unreadable_id, original_timestamp DESC, id DESC
+            )
+            SELECT COALESCE('rejected:message:' || unreadable_id,
+                            'rejected:event:' || source_system || ':' || source_event_id) AS record_ref,
+                   NULL AS billing_account, NULL::numeric AS expected, NULL::numeric AS actual,
+                   CASE WHEN unreadable_id IS NOT NULL THEN 'Unreadable message rejected'
+                        ELSE 'Rejected ' || messages || ' time(s)' END
+                       || ': ' || COALESCE(reason, 'no reason recorded') AS message
+            FROM event
+            ORDER BY id
             """;
 
     // rated_quantity is stored with 6 decimals but was rated with all of them (1 KB = 0.0009765625 MB), so

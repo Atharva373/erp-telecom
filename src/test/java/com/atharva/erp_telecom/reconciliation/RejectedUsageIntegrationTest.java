@@ -9,12 +9,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.test.context.jdbc.Sql;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -98,6 +100,19 @@ class RejectedUsageIntegrationTest {
 
         listener.onMessage(record("k-repeat", 2_000L));   // topic recreated: same offset, later timestamp
         assertThat(rowsWithKey("k-repeat")).hasSize(2);
+    }
+
+    @Test
+    void springsOwnReasonIsSavedWithoutTheListenerSignature() {
+        // The header Spring wrote before the pipeline added its own reason (slice 3 step 2).
+        ConsumerRecord<String, String> old = record("k-old", 3_000L);
+        old.headers().add(KafkaHeaders.DLT_EXCEPTION_MESSAGE, ("Listener method 'public void com.atharva.erp_telecom.usage"
+                + ".UsageEventListener.onMessage(org.apache.kafka.clients.consumer.ConsumerRecord<java.lang.String, "
+                + "java.lang.String>)' threw exception; No ACTIVE contract for subscriberId=SUB-UNKNOWN")
+                .getBytes(StandardCharsets.UTF_8));
+        listener.onMessage(old);
+        assertThat(rowsWithKey("k-old").get(0).get("reason"))
+                .isEqualTo("No ACTIVE contract for subscriberId=SUB-UNKNOWN");
     }
 
     @Test

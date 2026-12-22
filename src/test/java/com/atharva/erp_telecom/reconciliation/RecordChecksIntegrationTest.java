@@ -37,11 +37,16 @@ class RecordChecksIntegrationTest extends ReconciliationTestBase {
     }
 
     private void insertRejected(String eventId) {
-        breakIt("""
+        insertRejected(eventId, 7, "No contract");
+    }
+
+    private void insertRejected(String eventId, int offset, String reason) {
+        assertThat(jdbc.update("""
                 INSERT INTO rejected_usage (original_topic, original_partition, original_offset, original_timestamp,
                                             source_system, source_event_id, reason, recorded_on)
-                VALUES ('usage.events.v1', 0, 7, '2026-12-10T10:15:30Z', 'SW1', '%s', 'No contract', NOW())
-                """.formatted(eventId));
+                VALUES ('usage.events.v1', 0, ?, TIMESTAMPTZ '2026-12-10T10:15:30Z' + ? * INTERVAL '1 minute',
+                        ?, ?, ?, NOW())
+                """, offset, offset, eventId == null ? null : "SW1", eventId, reason)).isEqualTo(1);
     }
 
     @Test
@@ -52,7 +57,28 @@ class RecordChecksIntegrationTest extends ReconciliationTestBase {
     @Test
     void c1RejectedEvent() {
         insertRejected("lost");
-        assertThat(findings()).singleElement().asString().startsWith("C1 rejected:").endsWith("SW1:lost rejected: No contract");
+        assertThat(findings()).containsExactly("C1 rejected:event:SW1:lost Rejected 1 time(s): No contract");
+    }
+
+    @Test
+    void c1EventSentSeveralTimesIsOneFindingWithTheNewestReason() {
+        insertRejected("lost", 9, "No charge plan");   // newest message, saved first
+        insertRejected("lost", 7, "No contract");
+        insertRejected("lost", 8, "No contract");
+        insertRejected("other", 10, "No contract");
+        assertThat(findings()).containsExactlyInAnyOrder(
+                "C1 rejected:event:SW1:lost Rejected 3 time(s): No charge plan",
+                "C1 rejected:event:SW1:other Rejected 1 time(s): No contract");
+    }
+
+    @Test
+    void c1UnreadableMessagesStaySeparate() {
+        insertRejected(null, 7, "Not JSON");
+        insertRejected(null, 8, null);
+        assertThat(findings()).hasSize(2)
+                .allSatisfy(f -> assertThat(f).startsWith("C1 rejected:message:"))
+                .anySatisfy(f -> assertThat(f).endsWith("Unreadable message rejected: Not JSON"))
+                .anySatisfy(f -> assertThat(f).endsWith("Unreadable message rejected: no reason recorded"));
     }
 
     @Test

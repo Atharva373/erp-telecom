@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.regex.Pattern;
 
 /**
  * Copies every dead-lettered usage message into rejected_usage. The message stays in the topic.
@@ -26,6 +27,9 @@ import java.time.Instant;
 public class RejectedUsageListener {
 
     private static final int MAX_ID_LENGTH = 64;
+
+    /** What Spring puts in front of the cause in its own header, e.g. "Listener method 'public void ...' threw exception; ". */
+    private static final Pattern SPRING_PREFIX = Pattern.compile("^Listener method .*? threw exception; ", Pattern.DOTALL);
 
     private final RejectedUsageRepository repository;
     private final ObjectMapper objectMapper;
@@ -60,8 +64,7 @@ public class RejectedUsageListener {
         JsonNode event = readable(record.value());
         row.setSourceSystem(id(event, "sourceSystem"));
         row.setSourceEventId(id(event, "eventId"));
-        row.setReason(storable(text(record, UsageConfig.REJECTION_REASON_HEADER,
-                text(record, KafkaHeaders.DLT_EXCEPTION_MESSAGE, null))));
+        row.setReason(storable(reason(record)));
         repository.save(row);
         log.warn("Usage message rejected: {}-{}@{}, sourceSystem={}, eventId={}, reason={}",
                 topic, partition, offset, row.getSourceSystem(), row.getSourceEventId(), row.getReason());
@@ -91,6 +94,13 @@ public class RejectedUsageListener {
     /** Postgres text cannot hold the NUL character; one such message would otherwise be retried forever. */
     private static String storable(String value) {
         return value == null ? null : value.replace('\u0000', '\uFFFD');
+    }
+
+    /** Messages rejected before the reason header existed only carry Spring's, which starts with the listener's signature. */
+    private static String reason(ConsumerRecord<?, ?> record) {
+        String springReason = text(record, KafkaHeaders.DLT_EXCEPTION_MESSAGE, null);
+        return text(record, UsageConfig.REJECTION_REASON_HEADER,
+                springReason == null ? null : SPRING_PREFIX.matcher(springReason).replaceFirst(""));
     }
 
     private static String text(ConsumerRecord<?, ?> record, String name, String fallback) {
