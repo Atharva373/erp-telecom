@@ -96,8 +96,11 @@ class RecordChecksIntegrationTest extends ReconciliationTestBase {
 
     @Test
     void c3ConflictingPayload() {
-        breakIt("UPDATE mediated_usage SET payload_mismatch_count = 2 WHERE source_event_id = 'call-1'");
-        assertThat(findings()).singleElement().asString().startsWith("C3 usage:SW1:call-1 Resent 2 time(s)");
+        breakIt("INSERT INTO usage_conflict (source_system, source_event_id, payload_hash, received_on, status) "
+                + "VALUES ('SW1', 'call-1', 'x', NOW(), 'OPEN')");
+        assertThat(findings()).singleElement().asString().startsWith("C3 usage:SW1:call-1 1 different version(s)");
+        breakIt("UPDATE usage_conflict SET status = 'DISMISSED'");
+        assertThat(findings()).isEmpty();
     }
 
     @Test

@@ -154,7 +154,7 @@ class UsagePipelineTest {
         when(mediation.find(event)).thenReturn(Optional.of(existing));
 
         assertThat(pipeline.handle(event)).isEqualTo(UsageOutcome.DUPLICATE);
-        verify(mediation).recordPayloadMismatch(7L);
+        verify(mediation).recordConflict(7L, event);
     }
 
     @Test

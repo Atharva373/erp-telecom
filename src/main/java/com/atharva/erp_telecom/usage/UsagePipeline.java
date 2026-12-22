@@ -76,14 +76,13 @@ public class UsagePipeline {
 
     /**
      * Same key but different content (e.g. a corrected quantity) is not a harmless duplicate.
-     * We keep the first version, count the mismatch on the row and log it; reconciliation
-     * (slice 4) reports rows with a non-zero count.
+     * We keep the first version and save the other one; reconciliation reports it until a person decides.
      */
     private void checkSamePayload(MediatedUsageEntity row, UsageEvent event) {
         if (!row.getPayloadHash().equals(PayloadHash.of(event))) {
             log.warn("Usage event redelivered with DIFFERENT payload sourceTxId={}, keeping first version",
                     event.sourceTransactionId());
-            mediationService.recordPayloadMismatch(row.getId());
+            mediationService.recordConflict(row.getId(), event);
         }
     }
 

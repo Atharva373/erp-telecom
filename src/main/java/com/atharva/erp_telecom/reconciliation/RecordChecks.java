@@ -84,9 +84,12 @@ public class RecordChecks {
     private static final String C3 = """
             SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
                    NULL::numeric AS expected, NULL::numeric AS actual,
-                   'Resent ' || m.payload_mismatch_count || ' time(s) with different content; first version kept' AS message
+                   COUNT(*) || ' different version(s) wait for a decision; first version kept. Conflict id(s): '
+                       || STRING_AGG(c.id::text, ', ' ORDER BY c.id) AS message
             FROM mediated_usage m
-            WHERE m.occurred_at < :usedBefore AND m.payload_mismatch_count > 0
+            JOIN usage_conflict c ON c.source_system = m.source_system AND c.source_event_id = m.source_event_id
+            WHERE m.occurred_at < :usedBefore AND c.status = 'OPEN'
+            GROUP BY m.id
             ORDER BY m.id
             """.formatted(USAGE_REF);
 

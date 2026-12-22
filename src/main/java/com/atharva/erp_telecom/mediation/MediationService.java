@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -28,6 +29,7 @@ import java.util.Optional;
 public class MediationService {
 
     private final MediatedUsageRepository repository;
+    private final UsageConflictRepository conflicts;
     private final ContractRepository contractRepository;
     private final RatingService ratingService;
     private final ZoneId ledgerZone;
@@ -99,8 +101,12 @@ public class MediationService {
         repository.markPosted(mediatedUsageId, journalEntryId, postingDate);
     }
 
+    /** Counts the delivery and keeps its content, so a person can later see what differs (check C3). */
     @Transactional
-    public void recordPayloadMismatch(Long mediatedUsageId) {
+    public void recordConflict(Long mediatedUsageId, UsageEvent event) {
         repository.incrementPayloadMismatch(mediatedUsageId);
+        conflicts.saveIfNew(event.sourceSystem(), event.eventId(), PayloadHash.of(event), event.companyCode(),
+                event.subscriberId(), event.usageType().name(), event.quantity(), event.unit().name(),
+                event.occurredAt(), Instant.now());
     }
 }

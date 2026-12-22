@@ -18,6 +18,11 @@ import static org.awaitility.Awaitility.await;
 /** Slice 3 step 5: the balance check and the life of a run. Each test puts back what it broke. */
 class ReconciliationServiceIntegrationTest extends ReconciliationTestBase {
 
+    private static final String OPEN_CONFLICT = """
+            INSERT INTO usage_conflict (source_system, source_event_id, payload_hash, received_on, status)
+            VALUES ('SW1', 'call-1', 'x', NOW(), 'OPEN')
+            """;
+
     @Autowired ReconciliationService service;
     @Autowired ReconciliationRunRepository runs;
     @Autowired ReconciliationFindingRepository findings;
@@ -27,7 +32,7 @@ class ReconciliationServiceIntegrationTest extends ReconciliationTestBase {
     @AfterEach
     void repair() {
         jdbc.update("UPDATE journal_entry_lines SET amount = 6.00 WHERE amount = 7.00");
-        jdbc.update("UPDATE mediated_usage SET payload_mismatch_count = 0");
+        jdbc.update("DELETE FROM usage_conflict");
     }
 
     private List<Finding> balance(LocalDate asOf) {
@@ -80,7 +85,7 @@ class ReconciliationServiceIntegrationTest extends ReconciliationTestBase {
 
     @Test
     void aWarningAloneLeavesTheBooksBalanced() {
-        jdbc.update("UPDATE mediated_usage SET payload_mismatch_count = 1 WHERE source_event_id = 'call-1'");
+        jdbc.update(OPEN_CONFLICT);
         ReconciliationRunEntity run = service.run(YEAR_END);
         assertThat(run.getStatus()).isEqualTo(RunStatus.BALANCED);
         assertThat(run.getWarningCount()).isEqualTo(1);
@@ -110,7 +115,7 @@ class ReconciliationServiceIntegrationTest extends ReconciliationTestBase {
             await().atMost(Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
                     "SELECT COUNT(*) FROM pg_locks WHERE NOT granted AND relation = 'rejected_usage'::regclass",
                     Integer.class) == 1);
-            jdbc.update("UPDATE mediated_usage SET payload_mismatch_count = 1 WHERE source_event_id = 'call-1'");
+            jdbc.update(OPEN_CONFLICT);
             return run;
         });
         assertThat(running.get(20, TimeUnit.SECONDS).getWarningCount()).isZero();
