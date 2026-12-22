@@ -31,11 +31,13 @@ public class RecordChecks {
 
     /** The ledger keys AccountingService derives; joining on them finds a journal whatever the row's own pointer says. */
     static final String USAGE_JOURNAL_KEY =
-            "m.company_code || ':UNBILLED_REVENUE_ACCRUED:' || m.source_system || ':' || m.source_event_id";
+            "CASE WHEN m.version = 1 THEN m.company_code || ':UNBILLED_REVENUE_ACCRUED:' || m.source_system || ':' "
+                    + "|| m.source_event_id ELSE 'REVISION:' || m.id END";
     static final String INVOICE_JOURNAL_KEY =
             "i.company_code || ':INVOICE_GENERATED:BILLRUN:' || i.invoice_number";
 
-    private static final String USAGE_REF = "'usage:' || m.source_system || ':' || m.source_event_id";
+    private static final String USAGE_REF = "'usage:' || m.source_system || ':' || m.source_event_id "
+            + "|| CASE WHEN m.version = 1 THEN '' ELSE ':v' || m.version END";
 
     /** Days after a cycle ends before its unbilled usage counts as missed by the bill run. */
     private static final int BILLING_GRACE_DAYS = 2;
@@ -84,11 +86,14 @@ public class RecordChecks {
     private static final String C3 = """
             SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
                    NULL::numeric AS expected, NULL::numeric AS actual,
-                   COUNT(*) || ' different version(s) wait for a decision; first version kept. Conflict id(s): '
+                   COUNT(*) || ' different version(s) wait for a decision; charged version kept. Conflict id(s): '
                        || STRING_AGG(c.id::text, ', ' ORDER BY c.id) AS message
             FROM mediated_usage m
             JOIN usage_conflict c ON c.source_system = m.source_system AND c.source_event_id = m.source_event_id
             WHERE m.occurred_at < :usedBefore AND c.status = 'OPEN'
+              AND NOT EXISTS (SELECT 1 FROM mediated_usage newer
+                              WHERE newer.source_system = m.source_system AND newer.source_event_id = m.source_event_id
+                                AND newer.version > m.version)
             GROUP BY m.id
             ORDER BY m.id
             """.formatted(USAGE_REF);
@@ -104,13 +109,16 @@ public class RecordChecks {
             ORDER BY m.id
             """.formatted(USAGE_REF, USAGE_JOURNAL_KEY);
 
-    // Both directions: usage whose journal is missing or wrong, then journals without usage.
+    // Both directions: usage whose journal is missing or wrong, then journals without usage. A reversed version
+    // needs its journal and the reversal; it never had one when it cost nothing.
     private static final String C5 = """
             SELECT * FROM (
                 SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
                        m.amount AS expected, COALESCE(j.total_debit, 0) AS actual,
                        CASE WHEN j.id IS NULL THEN 'Marked posted but has no journal'
-                            WHEN j.reversed THEN 'Journal ' || j.id || ' was reversed'
+                            WHEN m.status = 'REVERSED' AND r.id IS NULL
+                                THEN 'Usage was reversed but journal ' || j.id || ' was not'
+                            WHEN m.status <> 'REVERSED' AND j.reversed THEN 'Journal ' || j.id || ' was reversed'
                             WHEN j.total_debit <> m.amount THEN 'Journal ' || j.id || ' has another amount'
                             WHEN j.finance_profile_id IS DISTINCT FROM m.finance_profile_id::text
                                 THEN 'Journal ' || j.id || ' is on billing account ' || COALESCE(j.finance_profile_id, 'none')
@@ -119,7 +127,9 @@ public class RecordChecks {
                        END AS message
                 FROM mediated_usage m
                 LEFT JOIN journal_entries j ON j.idempotency_key = %s
-                WHERE m.occurred_at < :usedBefore AND m.status IN ('POSTED', 'BILLED')
+                LEFT JOIN journal_entries r ON r.idempotency_key = 'REVERSAL:' || j.id
+                WHERE m.occurred_at < :usedBefore
+                  AND (m.status IN ('POSTED', 'BILLED') OR (m.status = 'REVERSED' AND m.amount <> 0))
                 UNION ALL
                 SELECT 'journal:' || j.id, j.finance_profile_id, 0, j.total_debit,
                        'Usage journal without usage: ' || COALESCE(j.source_transaction_id, 'no source')

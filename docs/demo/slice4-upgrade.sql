@@ -23,3 +23,10 @@ FROM mediated_usage m
 WHERE m.payload_mismatch_count > 0
   AND NOT EXISTS (SELECT 1 FROM usage_conflict c
                   WHERE c.source_system = m.source_system AND c.source_event_id = m.source_event_id);
+
+-- Step 6: usage has versions now. Start the app once first: Hibernate adds the version column, and every
+-- existing row becomes version 1. The unique key must include it, or no second version can be saved, and the
+-- CHECK that Hibernate wrote for the old status values must go, or REVERSED is refused.
+ALTER TABLE mediated_usage DROP CONSTRAINT IF EXISTS mediated_usage_status_check;
+ALTER TABLE mediated_usage DROP CONSTRAINT IF EXISTS uk_mediated_usage_source;
+ALTER TABLE mediated_usage ADD CONSTRAINT uk_mediated_usage_source UNIQUE (source_system, source_event_id, version);

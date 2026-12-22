@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 /**
- * One usage event -> at most one mediated row -> at most one journal.
+ * One usage event -> at most one mediated row -> at most one journal. A correction adds the next row (KDD-53).
  *
  * Deliberately NOT @Transactional. It runs two short transactions:
  *   1. MediationService.mediateAndRate() commits the row with status RATED.
@@ -57,7 +57,8 @@ public class UsagePipeline {
 
         return switch (row.getStatus()) {
             // BILLED is later than POSTED: a redelivery after the bill run is still just a duplicate.
-            case POSTED, BILLED -> UsageOutcome.DUPLICATE;
+            // REVERSED here means cancelled, and the source sending it again must not charge it again.
+            case POSTED, BILLED, REVERSED -> UsageOutcome.DUPLICATE;
             case ZERO_RATED -> UsageOutcome.ZERO_RATED;
             case RATED -> post(row);
         };
@@ -76,17 +77,18 @@ public class UsagePipeline {
 
     /**
      * Same key but different content (e.g. a corrected quantity) is not a harmless duplicate.
-     * We keep the first version and save the other one; reconciliation reports it until a person decides.
+     * We keep the version that is charged and save the other one; reconciliation reports it until a person decides.
      */
     private void checkSamePayload(MediatedUsageEntity row, UsageEvent event) {
         if (!row.getPayloadHash().equals(PayloadHash.of(event))) {
-            log.warn("Usage event redelivered with DIFFERENT payload sourceTxId={}, keeping first version",
+            log.warn("Usage event redelivered with DIFFERENT payload sourceTxId={}, keeping the charged version",
                     event.sourceTransactionId());
             mediationService.recordConflict(row.getId(), event);
         }
     }
 
     private UsageAccountingEvent toAccountingEvent(MediatedUsageEntity row) {
+        boolean firstVersion = row.getVersion() == 1;
         return UsageAccountingEvent.builder()
                 .sourceTransactionId(row.getSourceSystem() + ":" + row.getSourceEventId())
                 .sourceSystem(row.getSourceSystem())
@@ -95,8 +97,12 @@ public class UsagePipeline {
                 .financeProfileId(String.valueOf(row.getFinanceProfileId()))
                 .subscriberId(row.getSubscriberId())
                 .amount(row.getAmount())
-                .postingDate(postingDateRule.dateFor(row.getCompanyCode(),
-                        LocalDateTime.ofInstant(row.getOccurredAt(), ledgerZone)))
+                // A corrected version is dated today, like the reversal of the version it replaces, and has its
+                // own key: under the first version's key the ledger would find the reversed journal.
+                .postingDate(firstVersion
+                        ? postingDateRule.dateFor(row.getCompanyCode(), LocalDateTime.ofInstant(row.getOccurredAt(), ledgerZone))
+                        : postingDateRule.today())
+                .idempotencyKey(firstVersion ? null : "REVISION:" + row.getId())
                 .build();
     }
 }

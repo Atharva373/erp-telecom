@@ -8,5 +8,8 @@ public enum MediationStatus {
     /** Amount rounded to 0.00; nothing to post. */
     ZERO_RATED,
     /** Included on an invoice; billedInvoiceId says which. Set in the same transaction that saves the invoice. */
-    BILLED
+    BILLED,
+
+    /** No longer charged: corrected by a later version, or cancelled. The amount stays as it was. */
+    REVERSED
 }

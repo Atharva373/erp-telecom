@@ -31,7 +31,7 @@ import java.util.Map;
 public class ReconciliationService {
 
     private static final String COUNTS = """
-            SELECT (SELECT COUNT(*) FROM mediated_usage WHERE occurred_at < :usedBefore) AS usage_count,
+            SELECT (SELECT COUNT(DISTINCT (source_system, source_event_id)) FROM mediated_usage WHERE occurred_at < :usedBefore) AS usage_count,
                    (SELECT COUNT(*) FROM mediated_usage WHERE occurred_at < :usedBefore AND status = 'ZERO_RATED') AS zero_rated,
                    (SELECT COUNT(*) FROM invoice WHERE finance_profile_id IS NOT NULL AND cycle_end <= :asOf) AS invoice_count
             """;

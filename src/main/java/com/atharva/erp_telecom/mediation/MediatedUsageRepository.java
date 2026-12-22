@@ -1,7 +1,9 @@
 package com.atharva.erp_telecom.mediation;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,10 +15,29 @@ import java.util.Optional;
 
 public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEntity, Long> {
 
-    Optional<MediatedUsageEntity> findBySourceSystemAndSourceEventId(String sourceSystem, String sourceEventId);
+    /** The newest version, which is the only one that can still be charged. */
+    Optional<MediatedUsageEntity> findFirstBySourceSystemAndSourceEventIdOrderByVersionDesc(
+            String sourceSystem, String sourceEventId);
+
+    List<MediatedUsageEntity> findBySourceSystemAndSourceEventIdOrderByVersion(String sourceSystem, String sourceEventId);
+
+    boolean existsBySourceSystemAndSourceEventIdAndPayloadHash(String sourceSystem, String sourceEventId, String payloadHash);
+
+    /** Locks the row until commit, so a second correction or the bill run waits and then sees the new status. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select m from MediatedUsageEntity m
+        where m.sourceSystem = :sourceSystem and m.sourceEventId = :eventId and m.version = :version
+    """)
+    Optional<MediatedUsageEntity> findVersionForUpdate(String sourceSystem, String eventId, int version);
 
     /** The status in the database. An entity could be a copy from before markPosted, which updates past the session. */
-    @Query("select m.status from MediatedUsageEntity m where m.sourceSystem = :sourceSystem and m.sourceEventId = :eventId")
+    @Query("""
+        select m.status from MediatedUsageEntity m
+        where m.sourceSystem = :sourceSystem and m.sourceEventId = :eventId
+          and m.version = (select max(v.version) from MediatedUsageEntity v
+                           where v.sourceSystem = m.sourceSystem and v.sourceEventId = m.sourceEventId)
+    """)
     Optional<MediationStatus> findStatus(String sourceSystem, String eventId);
 
     /** One page of rows in a status that were created before a moment, continuing after an id. */

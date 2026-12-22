@@ -36,12 +36,17 @@ public class PostingDateRule {
         if (own != PeriodStatus.CLOSED && own != PeriodStatus.LOCKED) {
             return ownDate;
         }
-        LocalDateTime today = LocalDateTime.now(ledgerClock).truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime today = today();
         if (status(companyCode, today.toLocalDate()) != PeriodStatus.OPEN) {
             return ownDate;
         }
         log.info("Period of {} is {} for {}; posting on {} instead", ownDate.toLocalDate(), own, companyCode, today);
         return today;
+    }
+
+    /** Now in the ledger's zone, in whole seconds like the dates of usage. */
+    public LocalDateTime today() {
+        return LocalDateTime.now(ledgerClock).truncatedTo(ChronoUnit.SECONDS);
     }
 
     /** NULL when no period covers the date. */

@@ -73,12 +73,12 @@ public class DevUsageController {
         return usageRetryService.retryStuck();
     }
 
-    /** Mediation row and, once posted, the journal entry with its lines. 404 until the listener has processed it. */
+    /** The newest version of the usage and, once posted, the journal entry with its lines. 404 until the listener has processed it. */
     @GetMapping("/status")
     @Transactional(readOnly = true)
     public ResponseEntity<Map<String, Object>> status(@RequestParam String sourceSystem,
                                                       @RequestParam String eventId) {
-        return mediatedUsageRepository.findBySourceSystemAndSourceEventId(sourceSystem, eventId)
+        return mediatedUsageRepository.findFirstBySourceSystemAndSourceEventIdOrderByVersionDesc(sourceSystem, eventId)
                 .map(m -> ResponseEntity.ok(view(m)))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("message", "Not processed yet (or sent to the dead-letter topic): "
@@ -89,6 +89,7 @@ public class DevUsageController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("sourceSystem", m.getSourceSystem());
         out.put("eventId", m.getSourceEventId());
+        out.put("version", m.getVersion());
         out.put("status", m.getStatus());
         out.put("companyCode", m.getCompanyCode());
         out.put("subscriberId", m.getSubscriberId());

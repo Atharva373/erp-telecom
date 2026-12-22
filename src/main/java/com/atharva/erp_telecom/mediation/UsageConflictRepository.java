@@ -32,9 +32,22 @@ public interface UsageConflictRepository extends JpaRepository<UsageConflictEnti
             from UsageConflictEntity c
             join MediatedUsageEntity m on m.sourceSystem = c.sourceSystem and m.sourceEventId = c.sourceEventId
             where c.status = com.atharva.erp_telecom.mediation.ConflictStatus.OPEN
+              and m.version = (select max(v.version) from MediatedUsageEntity v
+                               where v.sourceSystem = m.sourceSystem and v.sourceEventId = m.sourceEventId)
             order by c.id
             """)
     List<OpenConflict> findOpen(Limit limit);
+
+    /** Closes the conflict that asked for this content, if there is one: the charge now follows it. */
+    @Modifying
+    @Query("""
+            update UsageConflictEntity c
+            set c.status = com.atharva.erp_telecom.mediation.ConflictStatus.ACCEPTED,
+                c.decidedOn = :now, c.decidedBy = :by, c.decisionReason = :reason
+            where c.sourceSystem = :sourceSystem and c.sourceEventId = :eventId and c.payloadHash = :payloadHash
+              and c.status = com.atharva.erp_telecom.mediation.ConflictStatus.OPEN
+            """)
+    int accept(String sourceSystem, String eventId, String payloadHash, String by, String reason, Instant now);
 
     /** 0 when the conflict does not exist or someone has decided it already. */
     @Modifying

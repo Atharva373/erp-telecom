@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.accounting.service;
 
+import com.atharva.erp_telecom.accounting.persistence.config.PostingPeriodEntity;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryLineEntity;
 import com.atharva.erp_telecom.accounting.enums.AccountingEventType;
@@ -10,18 +11,25 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
 public class JournalEntryService {
 
     private final JournalEntryRepository journalEntryRepository;
+    private final PostingPeriodService postingPeriodService;
+    private final Clock ledgerClock;
 
     @Autowired
-    public JournalEntryService(JournalEntryRepository journalEntryRepository) {
+    public JournalEntryService(JournalEntryRepository journalEntryRepository, PostingPeriodService postingPeriodService,
+                               Clock ledgerClock) {
         this.journalEntryRepository = journalEntryRepository;
+        this.postingPeriodService = postingPeriodService;
+        this.ledgerClock = ledgerClock;
     }
 
     /**
@@ -72,7 +80,8 @@ public class JournalEntryService {
 //    }
 
     /**
-     * Reverse an existing JE by generating a new reversed document
+     * Reverse an existing JE by generating a new reversed document, dated today. Like any other journal it
+     * needs an open period: throws IllegalPostingRuleException when today's is closed or not configured.
      */
     @Transactional
     public JournalEntryEntity reverse(Long jeId, String reversedBy) {
@@ -83,12 +92,19 @@ public class JournalEntryService {
             throw new IllegalStateException("JE already reversed: " + jeId);
         }
 
+        LocalDateTime today = LocalDateTime.now(ledgerClock).truncatedTo(ChronoUnit.SECONDS);
+        PostingPeriodEntity period =
+                postingPeriodService.getRequiredOpenPeriod(original.getCompanyCode(), today.toLocalDate());
+
         JournalEntryEntity reversal = new JournalEntryEntity();
 
         reversal.setCompanyCode(original.getCompanyCode());
         reversal.setEventType(original.getEventType());
         reversal.setPostingRuleId(original.getPostingRuleId());
-        reversal.setPostingDate(LocalDateTime.now());
+        reversal.setPostingDate(today);
+        reversal.setFiscalYear(period.getFiscalYear());
+        reversal.setPostingPeriod(period.getPostingPeriod());
+        reversal.setCreatedBy(reversedBy);
         reversal.setLedger(original.getLedger());
 
         reversal.setSourceTransactionId(original.getSourceTransactionId());

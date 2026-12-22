@@ -21,6 +21,7 @@ public class UsagePostingContextFactory implements PostingContextFactory {
         PostingContext context = PostingContext.builder()
                 .sourceTransactionId(usage.getSourceTransactionId())
                 .sourceSystem(usage.getSourceSystem())
+                .idempotencyKey(usage.getIdempotencyKey())
                 .companyCode(usage.getCompanyCode())
                 .currencyCode(usage.getCurrencyCode())
                 .eventType(usage.getEventType())

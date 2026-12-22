@@ -1,9 +1,11 @@
 package com.atharva.erp_telecom.accounting.service;
 
+import com.atharva.erp_telecom.accounting.persistence.config.PostingPeriodEntity;
 import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRepository;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +24,10 @@ class JournalEntryServiceReversalTest {
         when(repository.findById(7L)).thenReturn(Optional.of(original));
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
 
-        JournalEntryEntity reversal = new JournalEntryService(repository).reverse(7L, "tester");
+        PostingPeriodService periods = mock(PostingPeriodService.class);
+        when(periods.getRequiredOpenPeriod(any(), any())).thenReturn(new PostingPeriodEntity());
+
+        JournalEntryEntity reversal = new JournalEntryService(repository, periods, Clock.systemUTC()).reverse(7L, "tester");
 
         assertThat(reversal.getReversalOf()).isEqualTo(7L);
         assertThat(reversal.getFinanceProfileId()).isEqualTo("11");

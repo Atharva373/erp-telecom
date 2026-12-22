@@ -5,6 +5,7 @@ import com.atharva.erp_telecom.usage.UsageUnit;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -13,9 +14,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
- * One row per usage record ever accepted. The unique key (source_system, source_event_id)
- * is the mediation dedupe: a second insert of the same record fails in the database,
- * whatever the Java code checked before.
+ * One row per version of each usage record ever accepted. A record starts as version 1; a correction adds
+ * the next version and leaves the old one REVERSED (KDD-53), so at most the newest version is charged.
+ *
+ * The unique key (source_system, source_event_id, version) is the mediation dedupe: a second insert of
+ * the same record fails in the database, whatever the Java code checked before.
  */
 @Getter
 @Setter
@@ -24,7 +27,7 @@ import java.time.LocalDateTime;
         name = "mediated_usage",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_mediated_usage_source",
-                columnNames = {"source_system", "source_event_id"}
+                columnNames = {"source_system", "source_event_id", "version"}
         ),
         indexes = {
                 @Index(name = "ix_mediated_usage_status", columnList = "status"),
@@ -43,6 +46,11 @@ public class MediatedUsageEntity {
 
     @Column(name = "source_event_id", nullable = false, length = 64)
     private String sourceEventId;
+
+    // The default lets Hibernate add the column to a table that already has rows; those are version 1.
+    @ColumnDefault("1")
+    @Column(nullable = false)
+    private int version = 1;
 
     /** SHA-256 of the business fields; detects "same key, different payload". */
     @Column(nullable = false, length = 64)
@@ -99,6 +107,9 @@ public class MediatedUsageEntity {
 
     /** Date of the journal: normally the usage date, a later one when that period had closed (KDD-48). */
     private LocalDateTime postingDate;
+
+    /** Date the charge was taken back; only on REVERSED rows. */
+    private LocalDateTime reversedOn;
 
     /** The invoice that billed this usage; NULL until the bill run picks it up. */
     @Column(name = "billed_invoice_id")

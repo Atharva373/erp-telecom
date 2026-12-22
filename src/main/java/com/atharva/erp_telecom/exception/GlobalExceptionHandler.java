@@ -1,6 +1,7 @@
 package com.atharva.erp_telecom.exception;
 
 
+import com.atharva.erp_telecom.usage.InvalidUsageEventException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
@@ -57,6 +58,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Object> handleResourceNotFound(ResourceNotFoundException e){
         return buildResponse(HttpStatus.NOT_FOUND,e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidUsageEventException.class)
+    public ResponseEntity<Object> handleInvalidUsage(InvalidUsageEventException e){
+        return buildResponse(HttpStatus.BAD_REQUEST,e.getMessage());
     }
 
     @ExceptionHandler(RepairRefusedException.class)

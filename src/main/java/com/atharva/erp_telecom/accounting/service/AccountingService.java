@@ -50,7 +50,7 @@ public class AccountingService {
         Optional<JournalEntryEntity> existing = journalEntryRepository.findByIdempotencyKey(key);
         if (existing.isPresent()) {
             log.info("Duplicate accounting event ignored, key={}, journalId={}", key, existing.get().getId());
-            return PostingResult.duplicate(existing.get());
+            return duplicate(existing.get());
         }
 
         try {
@@ -62,10 +62,22 @@ public class AccountingService {
             JournalEntryEntity winner = journalEntryRepository.findByIdempotencyKey(key)
                     .orElseThrow(() -> e);
             log.info("Concurrent duplicate accounting event, key={}, journalId={}", key, winner.getId());
-            return PostingResult.duplicate(winner);
+            return duplicate(winner);
         }
     }
 
+
+    /**
+     * A reversed journal has no effect any more, so calling the event posted would leave it uncharged without
+     * anyone noticing. Whoever charges again after a reversal has to use a new key.
+     */
+    private static PostingResult duplicate(JournalEntryEntity journal) {
+        if (journal.isReversed()) {
+            throw new IllegalStateException("Journal " + journal.getId() + " for key " + journal.getIdempotencyKey()
+                    + " was reversed; posting again needs a new key");
+        }
+        return PostingResult.duplicate(journal);
+    }
 
     public JournalEntryEntity simulate(AccountingEvent event) {
         return postingEngine.simulate(buildContext(event));

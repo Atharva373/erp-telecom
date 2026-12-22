@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,7 +36,7 @@ public class MediationService {
     private final ZoneId ledgerZone;
 
     public Optional<MediatedUsageEntity> find(UsageEvent event) {
-        return repository.findBySourceSystemAndSourceEventId(event.sourceSystem(), event.eventId());
+        return repository.findFirstBySourceSystemAndSourceEventIdOrderByVersionDesc(event.sourceSystem(), event.eventId());
     }
 
     /**
@@ -45,6 +46,21 @@ public class MediationService {
      */
     @Transactional
     public MediatedUsageEntity mediateAndRate(UsageEvent event) {
+        return rateAndSave(event, 1, null);
+    }
+
+    /**
+     * The next version of a usage record, with corrected content. It keeps the original rate as long as the
+     * usage stays on the same contract, because a wrong quantity is no reason to reprice; reRate asks for
+     * the plan's rate of today (KDD-54).
+     */
+    @Transactional
+    public MediatedUsageEntity saveNextVersion(MediatedUsageEntity previous, UsageEvent corrected, boolean reRate) {
+        return rateAndSave(corrected, previous.getVersion() + 1, reRate ? null : previous);
+    }
+
+    /** keepRateOf: use this row's rate when the usage is on the same contract. NULL for the plan's rate. */
+    private MediatedUsageEntity rateAndSave(UsageEvent event, int version, MediatedUsageEntity keepRateOf) {
         LocalDate usageDate = LocalDate.ofInstant(event.occurredAt(), ledgerZone);
 
         Contract contract = contractRepository
@@ -73,11 +89,14 @@ public class MediationService {
                     + " differs from billing account currency " + billingAccount.getCurrencyCode());
         }
 
-        RatedUsage rated = ratingService.rate(event.usageType(), event.quantity(), event.unit(), plan.getRatePerUnit());
+        BigDecimal rate = keepRateOf != null && keepRateOf.getContractId().equals(contract.getContractId())
+                ? keepRateOf.getRatePerUnit() : plan.getRatePerUnit();
+        RatedUsage rated = ratingService.rate(event.usageType(), event.quantity(), event.unit(), rate);
 
         MediatedUsageEntity row = new MediatedUsageEntity();
         row.setSourceSystem(event.sourceSystem());
         row.setSourceEventId(event.eventId());
+        row.setVersion(version);
         row.setPayloadHash(PayloadHash.of(event));
         row.setCompanyCode(billingAccount.getCompanyCode());
         row.setSubscriberId(event.subscriberId());
@@ -101,9 +120,16 @@ public class MediationService {
         repository.markPosted(mediatedUsageId, journalEntryId, postingDate);
     }
 
-    /** Counts the delivery and keeps its content, so a person can later see what differs (check C3). */
+    /**
+     * Counts the delivery and keeps its content, so a person can later see what differs (check C3).
+     * Content that was charged before and corrected since is an old message, not a new question.
+     */
     @Transactional
     public void recordConflict(Long mediatedUsageId, UsageEvent event) {
+        if (repository.existsBySourceSystemAndSourceEventIdAndPayloadHash(
+                event.sourceSystem(), event.eventId(), PayloadHash.of(event))) {
+            return;
+        }
         repository.incrementPayloadMismatch(mediatedUsageId);
         conflicts.saveIfNew(event.sourceSystem(), event.eventId(), PayloadHash.of(event), event.companyCode(),
                 event.subscriberId(), event.usageType().name(), event.quantity(), event.unit().name(),
