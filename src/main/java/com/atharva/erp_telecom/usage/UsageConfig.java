@@ -3,21 +3,27 @@ package com.atharva.erp_telecom.usage;
 import com.atharva.erp_telecom.exception.custom_exceptions.IllegalPostingRuleException;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
 
+import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 
 @Configuration
 public class UsageConfig {
 
     public static final String DLT_SUFFIX = ".DLT";
+
+    /** Why the message was rejected. Spring's own header only says that the listener method failed. */
+    public static final String REJECTION_REASON_HEADER = "photon-rejection-reason";
 
     /** Time zone that turns a usage instant into a posting date and period. */
     @Bean
@@ -49,6 +55,11 @@ public class UsageConfig {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 kafkaTemplate,
                 (record, ex) -> new TopicPartition(record.topic() + DLT_SUFFIX, record.partition()));
+        recoverer.setHeadersFunction((record, ex) -> {
+            Throwable cause = NestedExceptionUtils.getMostSpecificCause(ex);
+            String reason = cause.getClass().getSimpleName() + ": " + cause.getMessage();
+            return new RecordHeaders().add(REJECTION_REASON_HEADER, reason.getBytes(StandardCharsets.UTF_8));
+        });
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3L));
         handler.addNotRetryableExceptions(InvalidUsageEventException.class, IllegalPostingRuleException.class);
         return handler;
