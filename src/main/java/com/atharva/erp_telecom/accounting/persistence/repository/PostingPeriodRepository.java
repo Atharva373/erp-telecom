@@ -3,12 +3,15 @@ package com.atharva.erp_telecom.accounting.persistence.repository;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingPeriodEntity;
 import com.atharva.erp_telecom.accounting.enums.PeriodStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -63,24 +66,25 @@ public interface PostingPeriodRepository extends JpaRepository<PostingPeriodEnti
     List<PostingPeriodEntity> findActivePeriods(@Param("today") LocalDate today);
 
 
+    // periodEnd is a LocalDateTime column, so the parameter must be LocalDateTime too.
+    // JOIN FETCH: the closer reads the company code after this call returns.
     @Query("""
     SELECT p FROM PostingPeriodEntity p
-    WHERE p.periodEnd < :today
+    JOIN FETCH p.company
+    WHERE p.periodEnd < :now
+      AND p.status IN :statuses
+    ORDER BY p.periodEnd
 """)
-    // periodEnd is a LocalDateTime column, so the parameter must be LocalDateTime too (callers pass the
-    // start of today). A LocalDate here made the 5-minute soft-close job fail on every run.
-    List<PostingPeriodEntity> findEligibleForSoftClose(
-            @Param("today") LocalDateTime today
-    );
+    List<PostingPeriodEntity> findEnded(@Param("now") LocalDateTime now,
+                                        @Param("statuses") Collection<PeriodStatus> statuses);
 
-    @Query("""
-    SELECT p FROM PostingPeriodEntity p
-    WHERE p.periodEnd < :cutoffDate
-""")
-    // Same LocalDateTime rule as findEligibleForSoftClose.
-    List<PostingPeriodEntity> findEligibleForHardLock(
-            @Param("cutoffDate") LocalDateTime cutoffDate
-    );
+    /** Moves a period on only if it still has one of the expected statuses; returns 1 when it moved. */
+    @Transactional
+    @Modifying
+    @Query("UPDATE PostingPeriodEntity p SET p.status = :target, p.modifiedOn = local datetime WHERE p.id = :id AND p.status IN :from")
+    int changeStatus(@Param("id") Long id,
+                     @Param("from") Collection<PeriodStatus> from,
+                     @Param("target") PeriodStatus target);
 
 
     @Query("""

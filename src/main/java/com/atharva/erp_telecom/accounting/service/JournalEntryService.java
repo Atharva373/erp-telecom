@@ -93,6 +93,8 @@ public class JournalEntryService {
 
         reversal.setSourceTransactionId(original.getSourceTransactionId());
         reversal.setSourceSystem(original.getSourceSystem());
+        // Same billing account, so the reversal also cancels out in that account's balance.
+        reversal.setFinanceProfileId(original.getFinanceProfileId());
 
         reversal.setReversalOf(original.getId());
         // At most one reversal per journal, even if two requests race past the isReversed() check.

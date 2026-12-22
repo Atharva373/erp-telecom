@@ -1,5 +1,5 @@
 -- Demo master data for slices 1 and 2 (company, customer, billing account, plan, contract SUB-1001,
--- posting rules, GST rate, Dec 2026 period).
+-- posting rules, GST rate, Dec 2026 and Jan 2027 periods).
 -- Run once against the compose Postgres after the app has started once (it creates the tables):
 --   docker exec -i photon-postgres psql -U photon -d photon_erp < docs/demo/usage-demo-seed.sql
 -- Safe to re-run: existing rows with the same primary key are left alone.
@@ -33,13 +33,18 @@ INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sor
 VALUES (1, 1, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
        (2, 1, 2, 'CREDIT', 20, '#AMOUNT', NOW()) ON CONFLICT DO NOTHING;
 INSERT INTO posting_periods (id, company_id, fiscal_year, posting_period, status, period_start, period_end, created_on)
-VALUES (1, 1, 2026, 12, 'OPEN', '2026-12-01 00:00:00', '2026-12-31 23:59:59', NOW()) ON CONFLICT DO NOTHING;
+VALUES (1, 1, 2026, 12, 'OPEN', '2026-12-01 00:00:00', '2026-12-31 23:59:59', NOW()),
+       (2, 1, 2027, 1, 'OPEN', '2027-01-01 00:00:00', '2027-01-31 23:59:59', NOW()) ON CONFLICT DO NOTHING;
 -- Posting period policy for PHOTON_MH: the every-minute PostingBoundaryMonitorJob needs one per company
 -- that has an open period, otherwise it logs "No active Posting Period Policy found" on every run.
 INSERT INTO posting_period_policy (id, company_code, buffer_before_end_minutes, buffer_after_start_minutes,
                                    soft_close_after_minutes, hard_lock_after_days, allow_backdated_posting,
                                    allow_future_posting, effective_from, created_on)
-VALUES (1, 'PHOTON_MH', 5, 10, 0, 7, false, false, '2026-01-01', NOW()) ON CONFLICT DO NOTHING;
+VALUES (1, 'PHOTON_MH', 5, 10, 2880, 7, false, false, '2026-01-01', NOW()) ON CONFLICT DO NOTHING;
+-- 2880 minutes = 2 days. The month-end bill run starts after midnight and posts into the month that just
+-- ended, so the period must still be open then. Databases seeded before slice 3 have 0 here.
+UPDATE posting_period_policy SET soft_close_after_minutes = 2880
+WHERE id = 1 AND company_code = 'PHOTON_MH' AND soft_close_after_minutes = 0;
 
 -- ---------------------------------------------------------------------------------------------
 -- Slice 2 billing master data: AR and GST output accounts, the GST_STANDARD rate and the

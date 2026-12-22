@@ -1,0 +1,30 @@
+package com.atharva.erp_telecom.accounting.service;
+
+import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRepository;
+import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
+import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class JournalEntryServiceReversalTest {
+
+    @Test
+    void reversalKeepsTheBillingAccount() {
+        JournalEntryEntity original = new JournalEntryEntity();
+        original.setId(7L);
+        original.setFinanceProfileId("11");
+        JournalEntryRepository repository = mock(JournalEntryRepository.class);
+        when(repository.findById(7L)).thenReturn(Optional.of(original));
+        when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        JournalEntryEntity reversal = new JournalEntryService(repository).reverse(7L, "tester");
+
+        assertThat(reversal.getReversalOf()).isEqualTo(7L);
+        assertThat(reversal.getFinanceProfileId()).isEqualTo("11");
+    }
+}
