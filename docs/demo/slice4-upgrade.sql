@@ -7,3 +7,10 @@
 UPDATE rejected_usage
 SET reason = regexp_replace(reason, '^Listener method .*? threw exception; ', '')
 WHERE reason LIKE 'Listener method % threw exception; %';
+
+-- Step 2: usage and invoices now store the date of their journal. Start the app once first: Hibernate
+-- adds the two columns.
+UPDATE mediated_usage m SET posting_date = j.posting_date
+FROM journal_entries j WHERE j.id = m.journal_entry_id AND m.posting_date IS NULL;
+UPDATE invoice i SET posting_date = j.posting_date
+FROM journal_entries j WHERE j.id = i.journal_entry_id AND i.posting_date IS NULL;

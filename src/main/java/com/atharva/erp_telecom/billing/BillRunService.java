@@ -2,6 +2,7 @@ package com.atharva.erp_telecom.billing;
 
 import com.atharva.erp_telecom.accounting.domain.event.UsageInvoiceAccountingEvent;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
+import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.accounting.service.PostingResult;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
@@ -60,6 +61,7 @@ public class BillRunService {
     private final CompanyRepository companies;
     private final InvoiceNumberGenerator invoiceNumbers;
     private final AccountingService accountingService;
+    private final PostingDateRule postingDateRule;
     private final TransactionTemplate tx;
     private final EntityManager em;
     private final ZoneId ledgerZone;
@@ -67,6 +69,7 @@ public class BillRunService {
     public BillRunService(BillingAccountRepository billingAccounts, MediatedUsageRepository usage,
                           InvoiceRepository invoices, TaxRepository taxes, CompanyRepository companies,
                           InvoiceNumberGenerator invoiceNumbers, AccountingService accountingService,
+                          PostingDateRule postingDateRule,
                           TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
         this.billingAccounts = billingAccounts;
         this.usage = usage;
@@ -75,6 +78,7 @@ public class BillRunService {
         this.companies = companies;
         this.invoiceNumbers = invoiceNumbers;
         this.accountingService = accountingService;
+        this.postingDateRule = postingDateRule;
         this.tx = tx;
         this.em = em;
         this.ledgerZone = ledgerZone;
@@ -187,18 +191,21 @@ public class BillRunService {
                 .cgstAmount(zeroIfNull(invoice.getCgstAmount()))
                 .sgstAmount(zeroIfNull(invoice.getSgstAmount()))
                 .igstAmount(zeroIfNull(invoice.getIgstAmount()))
-                .postingDate(invoice.getInvoiceDate())
+                .postingDate(postingDateRule.dateFor(invoice.getCompanyCode(), invoice.getInvoiceDate()))
                 .build();
 
         PostingResult result = accountingService.process(event);
         Long journalId = result.journal().getId();
+        LocalDateTime postingDate = result.journal().getPostingDate();
         tx.executeWithoutResult(status -> {
             InvoiceEntity fresh = invoices.findById(invoice.getInvoiceId()).orElseThrow();
             fresh.setStatus(InvoiceStatus.POSTED);
             fresh.setJournalEntryId(journalId);
+            fresh.setPostingDate(postingDate);
         });
         invoice.setStatus(InvoiceStatus.POSTED);
         invoice.setJournalEntryId(journalId);
+        invoice.setPostingDate(postingDate);
         log.info("Invoice {} POSTED, journal {}{}", invoice.getInvoiceNumber(), journalId,
                 result.duplicate() ? " (journal already existed)" : "");
     }
@@ -216,7 +223,7 @@ public class BillRunService {
         invoice.setCurrencyCode(account.getCurrencyCode());
         invoice.setCycleStart(cycle.start());
         invoice.setCycleEnd(cycle.end());
-        // Dated at the end of the cycle, so the journal lands in the same period as the usage.
+        // Dated at the end of the cycle, so the journal lands in the same period as the usage while that is open.
         invoice.setInvoiceDate(cycle.end().atTime(LocalTime.of(23, 59, 59)));
         int termDays = account.getPaymentTermDays() == null ? 0 : account.getPaymentTermDays();
         invoice.setDueDate(cycle.end().plusDays(termDays));

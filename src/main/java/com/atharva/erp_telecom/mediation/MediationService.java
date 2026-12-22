@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 
@@ -92,9 +93,10 @@ public class MediationService {
         return repository.saveAndFlush(row);
     }
 
+    /** RATED to POSTED only. A second worker finishing late finds the row POSTED or BILLED and changes nothing. */
     @Transactional
-    public void markPosted(Long mediatedUsageId, Long journalEntryId) {
-        repository.updateStatus(mediatedUsageId, MediationStatus.POSTED, journalEntryId);
+    public void markPosted(Long mediatedUsageId, Long journalEntryId, LocalDateTime postingDate) {
+        repository.markPosted(mediatedUsageId, journalEntryId, postingDate);
     }
 
     @Transactional

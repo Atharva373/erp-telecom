@@ -97,6 +97,9 @@ public class MediatedUsageEntity {
 
     private Long journalEntryId;
 
+    /** Date of the journal: normally the usage date, a later one when that period had closed (KDD-48). */
+    private LocalDateTime postingDate;
+
     /** The invoice that billed this usage; NULL until the bill run picks it up. */
     @Column(name = "billed_invoice_id")
     private Long billedInvoiceId;

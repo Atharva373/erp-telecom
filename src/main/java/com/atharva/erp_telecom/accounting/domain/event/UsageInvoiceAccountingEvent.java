@@ -32,7 +32,7 @@ public class UsageInvoiceAccountingEvent implements AccountingEvent {
     private final BigDecimal cgstAmount;
     private final BigDecimal sgstAmount;
     private final BigDecimal igstAmount;
-    /** End of the bill cycle; decides the posting period. */
+    /** End of the bill cycle, or later when that period had closed; decides the posting period. */
     private final LocalDateTime postingDate;
 
     public String getSourceSystem() {

@@ -128,8 +128,8 @@ public class RecordChecks {
             ORDER BY record_ref
             """.formatted(USAGE_REF, USAGE_JOURNAL_KEY, USAGE_JOURNAL_KEY);
 
-    // Usage that arrives after its own cycle was billed belongs to the next one (KDD-24), so the later of
-    // the usage date and the arrival date decides which bill run should have taken it.
+    // Usage that arrives or is posted after its own cycle was billed belongs to the next one (KDD-24), so the
+    // latest of the usage, arrival and posting dates decides which bill run should have taken it.
     private static final String C6 = """
             SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
                    m.amount AS expected, 0::numeric AS actual,
@@ -138,7 +138,8 @@ public class RecordChecks {
             JOIN unnest(CAST(:accounts AS bigint[]), CAST(:lastBilledDays AS date[])) AS due(account_id, last_billed_day)
               ON due.account_id = m.finance_profile_id
             WHERE m.status = 'POSTED' AND m.billed_invoice_id IS NULL
-              AND GREATEST(CAST(m.occurred_at AT TIME ZONE :zone AS date), CAST(m.created_on AS date)) <= due.last_billed_day
+              AND GREATEST(CAST(m.occurred_at AT TIME ZONE :zone AS date), CAST(m.created_on AS date),
+                           CAST(m.posting_date AS date)) <= due.last_billed_day
             ORDER BY m.id
             """.formatted(USAGE_REF);
 

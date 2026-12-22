@@ -15,9 +15,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class BalanceCheck {
 
-    // "Not invoiced as of D" goes by dates, not by today's status: usage on an invoice whose cycle ends
-    // after D was still unbilled on D. A row whose journal exists but whose status update has not
-    // happened yet counts as posted, so work in progress does not look like a difference.
+    // Every usage adds its amount on the day it was posted and takes it off on the day its invoice was
+    // posted. Going by posting dates, not by today's status or the usage date, keeps any past day right
+    // when a late posting lands in a later period (KDD-48). The journal's date stands in while the status
+    // update has not happened yet, so work in progress does not look like a difference; without a journal
+    // there is no date and no movement.
     private static final String C9 = """
             WITH ledger AS (
                 SELECT COALESCE(j.finance_profile_id, 'none') AS account,
@@ -26,16 +28,21 @@ public class BalanceCheck {
                 JOIN journal_entries j ON j.id = l.journal_entry_id
                 WHERE l.account_code = '1150' AND j.posting_date < :postedBefore
                 GROUP BY 1
-            ), unbilled AS (
-                SELECT m.finance_profile_id::text AS account, SUM(m.amount) AS total
+            ), movement AS (
+                SELECT m.finance_profile_id::text AS account, m.amount,
+                       COALESCE(m.posting_date, uj.posting_date) AS moved_on
                 FROM mediated_usage m
-                LEFT JOIN invoice i ON i.invoice_id = m.billed_invoice_id
-                WHERE m.occurred_at < :usedBefore
-                  AND (m.status IN ('POSTED', 'BILLED')
-                       OR m.status = 'RATED' AND EXISTS (SELECT 1 FROM journal_entries uj WHERE uj.idempotency_key = %s))
-                  AND (i.invoice_id IS NULL OR i.cycle_end > :asOf
-                       OR i.status = 'ISSUED' AND NOT EXISTS (SELECT 1 FROM journal_entries ij WHERE ij.idempotency_key = %s))
-                GROUP BY 1
+                LEFT JOIN journal_entries uj ON uj.idempotency_key = %s
+                UNION ALL
+                SELECT m.finance_profile_id::text, -m.amount, COALESCE(i.posting_date, ij.posting_date)
+                FROM mediated_usage m
+                JOIN invoice i ON i.invoice_id = m.billed_invoice_id
+                LEFT JOIN journal_entries ij ON ij.idempotency_key = %s
+            ), unbilled AS (
+                SELECT account, SUM(amount) AS total
+                FROM movement
+                WHERE moved_on < :postedBefore
+                GROUP BY account
             )
             SELECT 'account:' || account AS record_ref, NULLIF(account, 'none') AS billing_account,
                    COALESCE(u.total, 0) AS expected, COALESCE(l.balance, 0) AS actual,

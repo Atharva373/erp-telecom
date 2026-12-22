@@ -2,6 +2,7 @@ package com.atharva.erp_telecom.usage;
 
 import com.atharva.erp_telecom.accounting.domain.event.UsageAccountingEvent;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
+import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.accounting.service.PostingResult;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.mediation.MediationService;
@@ -31,6 +32,7 @@ public class UsagePipeline {
 
     private final MediationService mediationService;
     private final AccountingService accountingService;
+    private final PostingDateRule postingDateRule;
     private final ZoneId ledgerZone;
 
     public UsageOutcome handle(UsageEvent event) {
@@ -63,7 +65,8 @@ public class UsagePipeline {
 
     private UsageOutcome post(MediatedUsageEntity row) {
         PostingResult result = accountingService.process(toAccountingEvent(row));
-        mediationService.markPosted(row.getId(), result.journal().getId());
+        // The journal's own date, not the one just asked for: a resumed row may have been posted earlier.
+        mediationService.markPosted(row.getId(), result.journal().getId(), result.journal().getPostingDate());
         return result.duplicate() ? UsageOutcome.DUPLICATE : UsageOutcome.POSTED;
     }
 
@@ -89,7 +92,8 @@ public class UsagePipeline {
                 .financeProfileId(String.valueOf(row.getFinanceProfileId()))
                 .subscriberId(row.getSubscriberId())
                 .amount(row.getAmount())
-                .postingDate(LocalDateTime.ofInstant(row.getOccurredAt(), ledgerZone))
+                .postingDate(postingDateRule.dateFor(row.getCompanyCode(),
+                        LocalDateTime.ofInstant(row.getOccurredAt(), ledgerZone)))
                 .build();
     }
 }

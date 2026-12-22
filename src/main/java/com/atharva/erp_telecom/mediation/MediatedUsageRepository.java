@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,8 +15,14 @@ public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEnti
     Optional<MediatedUsageEntity> findBySourceSystemAndSourceEventId(String sourceSystem, String sourceEventId);
 
     @Modifying
-    @Query("UPDATE MediatedUsageEntity m SET m.status = :status, m.journalEntryId = :journalId WHERE m.id = :id")
-    int updateStatus(@Param("id") Long id, @Param("status") MediationStatus status, @Param("journalId") Long journalId);
+    @Query("""
+        UPDATE MediatedUsageEntity m
+        SET m.status = com.atharva.erp_telecom.mediation.MediationStatus.POSTED,
+            m.journalEntryId = :journalId, m.postingDate = :postingDate
+        WHERE m.id = :id AND m.status = com.atharva.erp_telecom.mediation.MediationStatus.RATED
+    """)
+    int markPosted(@Param("id") Long id, @Param("journalId") Long journalId,
+                   @Param("postingDate") LocalDateTime postingDate);
 
     /**
      * Usage the bill run should put on this billing account's invoice: posted to the ledger, not yet

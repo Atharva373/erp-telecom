@@ -2,6 +2,7 @@ package com.atharva.erp_telecom.usage;
 
 import com.atharva.erp_telecom.accounting.domain.event.UsageAccountingEvent;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
+import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.accounting.service.PostingResult;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
@@ -31,13 +32,17 @@ class UsagePipelineTest {
 
     @Mock MediationService mediation;
     @Mock AccountingService accounting;
+    @Mock PostingDateRule postingDates;
 
     UsagePipeline pipeline;
+    static final LocalDateTime JOURNAL_DATE = LocalDateTime.of(2027, 1, 5, 10, 0);
     final UsageEvent event = UsageEventTest.event("125");
 
     @BeforeEach
     void setUp() {
-        pipeline = new UsagePipeline(mediation, accounting, ZoneId.of("Asia/Kolkata"));
+        pipeline = new UsagePipeline(mediation, accounting, postingDates, ZoneId.of("Asia/Kolkata"));
+        // By default every period is open: each date is kept.
+        lenient().when(postingDates.dateFor(any(), any())).thenAnswer(call -> call.getArgument(1));
     }
 
     private MediatedUsageEntity row(MediationStatus status) {
@@ -59,6 +64,7 @@ class UsagePipelineTest {
     private static JournalEntryEntity journal(long id) {
         JournalEntryEntity je = new JournalEntryEntity();
         je.setId(id);
+        je.setPostingDate(JOURNAL_DATE);
         return je;
     }
 
@@ -76,7 +82,7 @@ class UsagePipelineTest {
         assertThat(posted.getValue().getAmount()).isEqualByComparingTo("12.50");
         // 10:15:30Z is 15:45:30 in India: the posting date uses the ledger zone
         assertThat(posted.getValue().getPostingDate()).isEqualTo(LocalDateTime.of(2026, 12, 10, 15, 45, 30));
-        verify(mediation).markPosted(7L, 99L);
+        verify(mediation).markPosted(7L, 99L, JOURNAL_DATE);
     }
 
     @Test
@@ -109,7 +115,7 @@ class UsagePipelineTest {
         assertThat(pipeline.handle(event)).isEqualTo(UsageOutcome.POSTED);
 
         verify(mediation, never()).mediateAndRate(any());
-        verify(mediation).markPosted(7L, 99L);
+        verify(mediation).markPosted(7L, 99L, JOURNAL_DATE);
     }
 
     @Test
@@ -119,7 +125,7 @@ class UsagePipelineTest {
         when(accounting.process(any())).thenReturn(PostingResult.duplicate(journal(99L)));
 
         assertThat(pipeline.handle(event)).isEqualTo(UsageOutcome.DUPLICATE);
-        verify(mediation).markPosted(7L, 99L);
+        verify(mediation).markPosted(7L, 99L, JOURNAL_DATE);
     }
 
     @Test

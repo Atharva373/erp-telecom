@@ -15,6 +15,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.ZoneId;
 
 @Configuration
@@ -29,6 +30,12 @@ public class UsageConfig {
     @Bean
     public ZoneId ledgerZone(@Value("${photon.ledger.zone:Asia/Kolkata}") String zone) {
         return ZoneId.of(zone);
+    }
+
+    /** "Now" for posting decisions. A bean, so a test can stand in January while December is closed. */
+    @Bean
+    public Clock ledgerClock(ZoneId ledgerZone) {
+        return Clock.system(ledgerZone);
     }
 
     @Bean

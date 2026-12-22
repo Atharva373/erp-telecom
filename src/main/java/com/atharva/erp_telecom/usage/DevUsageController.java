@@ -86,6 +86,7 @@ public class DevUsageController {
         out.put("companyCode", m.getCompanyCode());
         out.put("subscriberId", m.getSubscriberId());
         out.put("usageType", m.getUsageType());
+        out.put("occurredAt", m.getOccurredAt());
         out.put("quantity", m.getQuantity());
         out.put("unit", m.getUnit());
         out.put("ratePerUnit", m.getRatePerUnit());

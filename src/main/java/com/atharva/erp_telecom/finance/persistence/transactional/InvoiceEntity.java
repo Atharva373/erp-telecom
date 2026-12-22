@@ -105,6 +105,9 @@ public class InvoiceEntity {
     /** The INVOICE_GENERATED journal, set when the invoice moves to POSTED. */
     private Long journalEntryId;
 
+    /** Date of that journal: normally invoiceDate, a later one when that period had closed (KDD-48). */
+    private LocalDateTime postingDate;
+
     @Column(length = 1000)
     private String remarks;
 
