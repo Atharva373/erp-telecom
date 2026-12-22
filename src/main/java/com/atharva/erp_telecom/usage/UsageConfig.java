@@ -26,6 +26,11 @@ public class UsageConfig {
     /** Why the message was rejected. Spring's own header only says that the listener method failed. */
     public static final String REJECTION_REASON_HEADER = "photon-rejection-reason";
 
+    static String rejectionReason(Throwable e) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+        return cause.getClass().getSimpleName() + ": " + cause.getMessage();
+    }
+
     /** Time zone that turns a usage instant into a posting date and period. */
     @Bean
     public ZoneId ledgerZone(@Value("${photon.ledger.zone:Asia/Kolkata}") String zone) {
@@ -62,11 +67,8 @@ public class UsageConfig {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 kafkaTemplate,
                 (record, ex) -> new TopicPartition(record.topic() + DLT_SUFFIX, record.partition()));
-        recoverer.setHeadersFunction((record, ex) -> {
-            Throwable cause = NestedExceptionUtils.getMostSpecificCause(ex);
-            String reason = cause.getClass().getSimpleName() + ": " + cause.getMessage();
-            return new RecordHeaders().add(REJECTION_REASON_HEADER, reason.getBytes(StandardCharsets.UTF_8));
-        });
+        recoverer.setHeadersFunction((record, ex) -> new RecordHeaders()
+                .add(REJECTION_REASON_HEADER, rejectionReason(ex).getBytes(StandardCharsets.UTF_8)));
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3L));
         handler.addNotRetryableExceptions(InvalidUsageEventException.class, IllegalPostingRuleException.class);
         return handler;

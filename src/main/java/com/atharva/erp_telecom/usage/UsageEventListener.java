@@ -1,7 +1,5 @@
 package com.atharva.erp_telecom.usage;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -9,7 +7,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Entry point of the usage-to-cash flow. The value is read as a String and parsed here,
+ * Entry point of the usage-to-cash flow. The value is read as a String and parsed here (UsageEventParser),
  * so malformed JSON becomes an InvalidUsageEventException and goes to the DLT instead of
  * failing inside the deserializer.
  *
@@ -22,7 +20,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class UsageEventListener {
 
-    private final ObjectMapper objectMapper;
+    private final UsageEventParser parser;
     private final UsagePipeline pipeline;
 
     @KafkaListener(
@@ -32,20 +30,9 @@ public class UsageEventListener {
             autoStartup = "${photon.usage.listener.auto-startup:true}"
     )
     public void onMessage(ConsumerRecord<String, String> record) {
-        UsageEvent event = parse(record.value());
+        UsageEvent event = parser.parse(record.value());
         UsageOutcome outcome = pipeline.handle(event);
         log.info("Usage event processed sourceTxId={}, outcome={}, partition={}, offset={}",
                 event.sourceTransactionId(), outcome, record.partition(), record.offset());
-    }
-
-    private UsageEvent parse(String json) {
-        if (json == null || json.isBlank()) {
-            throw new InvalidUsageEventException("Empty usage message");
-        }
-        try {
-            return objectMapper.readValue(json, UsageEvent.class);
-        } catch (JsonProcessingException e) {
-            throw new InvalidUsageEventException("Unreadable usage message: " + e.getOriginalMessage(), e);
-        }
     }
 }

@@ -59,6 +59,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND,e.getMessage());
     }
 
+    @ExceptionHandler(RepairRefusedException.class)
+    public ResponseEntity<Object> handleRepairRefused(RepairRefusedException e){
+        return buildResponse(HttpStatus.CONFLICT,e.getMessage());
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex) {
         return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());

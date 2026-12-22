@@ -40,14 +40,15 @@ public class RecordChecks {
     /** Days after a cycle ends before its unbilled usage counts as missed by the bill run. */
     private static final int BILLING_GRACE_DAYS = 2;
 
-    // A rejection is settled once the same event has become usage, for example after a corrected resend.
+    // A rejection is settled once the same event has become usage, by a replay or a corrected resend, or once
+    // someone has discarded it.
     // An event sent several times is one problem, so its messages share one finding with the newest reason.
     // Unreadable messages carry no event id to share, so each keeps its own.
     private static final String C1 = """
             WITH open_rejection AS (
                 SELECT r.*, CASE WHEN r.source_system IS NULL OR r.source_event_id IS NULL THEN r.id END AS unreadable_id
                 FROM rejected_usage r
-                WHERE r.original_timestamp < :usedBefore
+                WHERE r.original_timestamp < :usedBefore AND r.discarded_on IS NULL
                   AND NOT EXISTS (SELECT 1 FROM mediated_usage m
                                   WHERE m.source_system = r.source_system AND m.source_event_id = r.source_event_id)
             ), event AS (
@@ -61,7 +62,7 @@ public class RecordChecks {
                    NULL AS billing_account, NULL::numeric AS expected, NULL::numeric AS actual,
                    CASE WHEN unreadable_id IS NOT NULL THEN 'Unreadable message rejected'
                         ELSE 'Rejected ' || messages || ' time(s)' END
-                       || ': ' || COALESCE(reason, 'no reason recorded') AS message
+                       || ': ' || COALESCE(last_replay_result, reason, 'no reason recorded') AS message
             FROM event
             ORDER BY id
             """;

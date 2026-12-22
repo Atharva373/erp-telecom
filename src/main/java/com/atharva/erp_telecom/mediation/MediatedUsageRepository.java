@@ -15,6 +15,10 @@ public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEnti
 
     Optional<MediatedUsageEntity> findBySourceSystemAndSourceEventId(String sourceSystem, String sourceEventId);
 
+    /** The status in the database. An entity could be a copy from before markPosted, which updates past the session. */
+    @Query("select m.status from MediatedUsageEntity m where m.sourceSystem = :sourceSystem and m.sourceEventId = :eventId")
+    Optional<MediationStatus> findStatus(String sourceSystem, String eventId);
+
     /** One page of rows in a status that were created before a moment, continuing after an id. */
     List<MediatedUsageEntity> findByStatusAndCreatedOnBeforeAndIdGreaterThanOrderById(
             MediationStatus status, LocalDateTime createdBefore, Long afterId, Limit limit);

@@ -1,4 +1,4 @@
-package com.atharva.erp_telecom.reconciliation;
+package com.atharva.erp_telecom.usage;
 
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -9,7 +9,9 @@ import java.time.Instant;
 
 /**
  * One row per usage message that ended in the dead-letter topic (KDD-38). Kafka deletes old messages;
- * this table keeps them, so reconciliation can report them and slice 4 can replay them.
+ * this table keeps them, so reconciliation can report them and a person can replay or discard them.
+ * The message itself is evidence of what the source sent and never changes (KDD-52); only the replay
+ * and discard columns do.
  *
  * The unique key is where the message stood in the original topic. The timestamp is part of it because
  * offsets restart at 0 when the topic is recreated, and offset alone would then hide a new rejection.
@@ -63,4 +65,20 @@ public class RejectedUsageEntity {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant recordedOn;
+
+    private Instant lastReplayedOn;
+
+    /** What the last replay did: a UsageOutcome, or why the message was rejected again. */
+    @Column(columnDefinition = "text")
+    private String lastReplayResult;
+
+    /** Set once a replay got this message through the pipeline; it is then never replayed again. */
+    private Instant acceptedOn;
+
+    private Instant discardedOn;
+
+    private String discardedBy;
+
+    @Column(columnDefinition = "text")
+    private String discardReason;
 }
