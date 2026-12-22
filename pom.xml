@@ -30,6 +30,8 @@
 		<java.version>17</java.version>
 		<!-- 1.21.4+: works with Docker Engine 29, which rejects the old API version 1.21.3 sends -->
 		<testcontainers.version>1.21.4</testcontainers.version>
+		<!-- The app runs in the ledger time zone (see ErpTelecomApplication); so must the tests, on any machine. -->
+		<argLine>-Duser.timezone=Asia/Kolkata</argLine>
 	</properties>
 	<dependencies>
 		<dependency>

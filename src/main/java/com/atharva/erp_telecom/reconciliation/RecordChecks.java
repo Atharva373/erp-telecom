@@ -1,0 +1,265 @@
+package com.atharva.erp_telecom.reconciliation;
+
+import com.atharva.erp_telecom.billing.BillCycle;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.support.AbstractSqlTypeValue;
+import org.springframework.stereotype.Component;
+
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Checks C1 to C8: each compares one hop of the usage-to-cash chain with the hop before it and names
+ * the records that do not match. One query per check, so the comparing happens in Postgres and only
+ * the differences leave it (KDD-39). Read-only.
+ *
+ * Every query returns record_ref, billing_account, expected, actual and message, and at most one row
+ * per record.
+ */
+@Component
+@RequiredArgsConstructor
+public class RecordChecks {
+
+    /** The ledger keys AccountingService derives; joining on them finds a journal whatever the row's own pointer says. */
+    static final String USAGE_JOURNAL_KEY =
+            "m.company_code || ':UNBILLED_REVENUE_ACCRUED:' || m.source_system || ':' || m.source_event_id";
+    static final String INVOICE_JOURNAL_KEY =
+            "i.company_code || ':INVOICE_GENERATED:BILLRUN:' || i.invoice_number";
+
+    private static final String USAGE_REF = "'usage:' || m.source_system || ':' || m.source_event_id";
+
+    /** Days after a cycle ends before its unbilled usage counts as missed by the bill run. */
+    private static final int BILLING_GRACE_DAYS = 2;
+
+    // A rejection is settled once the same event has become usage, for example after a corrected resend.
+    private static final String C1 = """
+            SELECT 'rejected:' || r.id AS record_ref, NULL AS billing_account,
+                   NULL::numeric AS expected, NULL::numeric AS actual,
+                   COALESCE(r.source_system || ':' || r.source_event_id, 'Unreadable message')
+                       || ' rejected: ' || COALESCE(r.reason, 'no reason recorded') AS message
+            FROM rejected_usage r
+            WHERE r.original_timestamp < :usedBefore
+              AND NOT EXISTS (SELECT 1 FROM mediated_usage m
+                              WHERE m.source_system = r.source_system AND m.source_event_id = r.source_event_id)
+            ORDER BY r.id
+            """;
+
+    // rated_quantity is stored with 6 decimals but was rated with all of them (1 KB = 0.0009765625 MB), so
+    // the amount is right when it lies between the results for the smallest and largest quantity that
+    // would be stored as this one.
+    private static final String C2 = """
+            SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
+                   ROUND(m.rated_quantity * m.rate_per_unit, 2) AS expected, m.amount AS actual,
+                   'Amount does not follow from quantity ' || m.rated_quantity || ' and rate ' || m.rate_per_unit AS message
+            FROM mediated_usage m
+            WHERE m.occurred_at < :usedBefore
+              AND m.amount NOT BETWEEN ROUND((m.rated_quantity - 0.0000005) * m.rate_per_unit, 2)
+                                   AND ROUND((m.rated_quantity + 0.0000005) * m.rate_per_unit, 2)
+            ORDER BY m.id
+            """.formatted(USAGE_REF);
+
+    private static final String C3 = """
+            SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
+                   NULL::numeric AS expected, NULL::numeric AS actual,
+                   'Resent ' || m.payload_mismatch_count || ' time(s) with different content; first version kept' AS message
+            FROM mediated_usage m
+            WHERE m.occurred_at < :usedBefore AND m.payload_mismatch_count > 0
+            ORDER BY m.id
+            """.formatted(USAGE_REF);
+
+    private static final String C4 = """
+            SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
+                   m.amount AS expected, COALESCE(j.total_debit, 0) AS actual,
+                   CASE WHEN j.id IS NULL THEN 'Rated but never posted to the ledger'
+                        ELSE 'Journal ' || j.id || ' exists but the usage is still RATED' END AS message
+            FROM mediated_usage m
+            LEFT JOIN journal_entries j ON j.idempotency_key = %s
+            WHERE m.occurred_at < :usedBefore AND m.status = 'RATED' AND m.created_on < :stuckBefore
+            ORDER BY m.id
+            """.formatted(USAGE_REF, USAGE_JOURNAL_KEY);
+
+    // Both directions: usage whose journal is missing or wrong, then journals without usage.
+    private static final String C5 = """
+            SELECT * FROM (
+                SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
+                       m.amount AS expected, COALESCE(j.total_debit, 0) AS actual,
+                       CASE WHEN j.id IS NULL THEN 'Marked posted but has no journal'
+                            WHEN j.reversed THEN 'Journal ' || j.id || ' was reversed'
+                            WHEN j.total_debit <> m.amount THEN 'Journal ' || j.id || ' has another amount'
+                            WHEN j.finance_profile_id IS DISTINCT FROM m.finance_profile_id::text
+                                THEN 'Journal ' || j.id || ' is on billing account ' || COALESCE(j.finance_profile_id, 'none')
+                            WHEN m.journal_entry_id IS DISTINCT FROM j.id
+                                THEN 'Points to journal ' || COALESCE(m.journal_entry_id::text, 'none') || ' instead of ' || j.id
+                       END AS message
+                FROM mediated_usage m
+                LEFT JOIN journal_entries j ON j.idempotency_key = %s
+                WHERE m.occurred_at < :usedBefore AND m.status IN ('POSTED', 'BILLED')
+                UNION ALL
+                SELECT 'journal:' || j.id, j.finance_profile_id, 0, j.total_debit,
+                       'Usage journal without usage: ' || COALESCE(j.source_transaction_id, 'no source')
+                FROM journal_entries j
+                WHERE j.event_type = 'UNBILLED_REVENUE_ACCRUED' AND j.posting_date < :postedBefore
+                  AND j.reversal_of IS NULL AND NOT j.reversed
+                  AND NOT EXISTS (SELECT 1 FROM mediated_usage m WHERE %s = j.idempotency_key)
+            ) found
+            WHERE message IS NOT NULL
+            ORDER BY record_ref
+            """.formatted(USAGE_REF, USAGE_JOURNAL_KEY, USAGE_JOURNAL_KEY);
+
+    // Usage that arrives after its own cycle was billed belongs to the next one (KDD-24), so the later of
+    // the usage date and the arrival date decides which bill run should have taken it.
+    private static final String C6 = """
+            SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
+                   m.amount AS expected, 0::numeric AS actual,
+                   'Posted but not on any invoice; its cycle ended by ' || due.last_billed_day AS message
+            FROM mediated_usage m
+            JOIN unnest(CAST(:accounts AS bigint[]), CAST(:lastBilledDays AS date[])) AS due(account_id, last_billed_day)
+              ON due.account_id = m.finance_profile_id
+            WHERE m.status = 'POSTED' AND m.billed_invoice_id IS NULL
+              AND GREATEST(CAST(m.occurred_at AT TIME ZONE :zone AS date), CAST(m.created_on AS date)) <= due.last_billed_day
+            ORDER BY m.id
+            """.formatted(USAGE_REF);
+
+    private static final String C6_ACCOUNTS = """
+            SELECT f.finance_profile_id, COALESCE(f.bill_cycle_day, 1) AS bill_cycle_day
+            FROM finance_profile f
+            WHERE EXISTS (SELECT 1 FROM mediated_usage m
+                          WHERE m.finance_profile_id = f.finance_profile_id
+                            AND m.status = 'POSTED' AND m.billed_invoice_id IS NULL)
+            """;
+
+    // Invoices whose usage does not add up, then billed usage whose invoice does not fit.
+    private static final String C7 = """
+            SELECT * FROM (
+                SELECT 'invoice:' || i.invoice_number AS record_ref, i.finance_profile_id::text AS billing_account,
+                       COALESCE(u.total, 0) AS expected, i.sub_total AS actual,
+                       'Subtotal is not the sum of its ' || COALESCE(u.records, 0) || ' usage record(s)' AS message
+                FROM invoice i
+                LEFT JOIN (SELECT billed_invoice_id, SUM(amount) AS total, COUNT(*) AS records
+                           FROM mediated_usage WHERE billed_invoice_id IS NOT NULL
+                           GROUP BY billed_invoice_id) u ON u.billed_invoice_id = i.invoice_id
+                WHERE i.finance_profile_id IS NOT NULL AND i.cycle_end <= :asOf
+                  AND i.sub_total <> COALESCE(u.total, 0)
+                UNION ALL
+                SELECT %s, m.finance_profile_id::text, m.amount,
+                       CASE WHEN i.invoice_id IS NULL THEN 0 ELSE m.amount END,
+                       CASE WHEN m.status = 'BILLED' AND m.billed_invoice_id IS NULL THEN 'Marked billed without an invoice'
+                            WHEN i.invoice_id IS NULL AND m.billed_invoice_id IS NOT NULL
+                                THEN 'Invoice id ' || m.billed_invoice_id || ' does not exist'
+                            WHEN i.finance_profile_id IS DISTINCT FROM m.finance_profile_id
+                                THEN 'On invoice ' || i.invoice_number || ' of another billing account'
+                            WHEN m.status <> 'BILLED' THEN 'On invoice ' || i.invoice_number || ' but still ' || m.status
+                       END
+                FROM mediated_usage m
+                LEFT JOIN invoice i ON i.invoice_id = m.billed_invoice_id
+                WHERE m.occurred_at < :usedBefore AND (m.status = 'BILLED' OR m.billed_invoice_id IS NOT NULL)
+            ) found
+            WHERE message IS NOT NULL
+            ORDER BY record_ref
+            """.formatted(USAGE_REF);
+
+    // Both directions again: invoices whose journal is missing or wrong, then journals without an invoice.
+    private static final String C8 = """
+            SELECT * FROM (
+                SELECT 'invoice:' || i.invoice_number AS record_ref, i.finance_profile_id::text AS billing_account,
+                       i.total_amount AS expected, COALESCE(j.total_debit, 0) AS actual,
+                       CASE WHEN i.status = 'ISSUED' AND i.created_on >= :stuckBefore THEN NULL
+                            WHEN i.status = 'ISSUED' THEN 'Issued but not marked posted'
+                            WHEN j.id IS NULL THEN 'Marked posted but has no journal'
+                            WHEN j.reversed THEN 'Journal ' || j.id || ' was reversed'
+                            WHEN j.total_debit <> i.total_amount THEN 'Journal ' || j.id || ' has another amount'
+                            WHEN j.finance_profile_id IS DISTINCT FROM i.finance_profile_id::text
+                                THEN 'Journal ' || j.id || ' is on billing account ' || COALESCE(j.finance_profile_id, 'none')
+                            WHEN i.journal_entry_id IS DISTINCT FROM j.id
+                                THEN 'Points to journal ' || COALESCE(i.journal_entry_id::text, 'none') || ' instead of ' || j.id
+                       END AS message
+                FROM invoice i
+                LEFT JOIN journal_entries j ON j.idempotency_key = %s
+                WHERE i.finance_profile_id IS NOT NULL AND i.cycle_end <= :asOf
+                UNION ALL
+                SELECT 'journal:' || j.id, j.finance_profile_id, 0, j.total_debit,
+                       'Invoice journal without an invoice: ' || COALESCE(j.source_transaction_id, 'no source')
+                FROM journal_entries j
+                WHERE j.event_type = 'INVOICE_GENERATED' AND j.posting_date < :postedBefore
+                  AND j.reversal_of IS NULL AND NOT j.reversed
+                  AND NOT EXISTS (SELECT 1 FROM invoice i WHERE %s = j.idempotency_key)
+            ) found
+            WHERE message IS NOT NULL
+            ORDER BY record_ref
+            """.formatted(INVOICE_JOURNAL_KEY, INVOICE_JOURNAL_KEY);
+
+    private static final Map<CheckCode, String> SAME_PARAMETERS = Map.of(
+            CheckCode.C1_REJECTED_USAGE, C1,
+            CheckCode.C2_RATING, C2,
+            CheckCode.C3_CONFLICTING_PAYLOAD, C3,
+            CheckCode.C4_RATED_NOT_POSTED, C4,
+            CheckCode.C5_USAGE_JOURNAL, C5,
+            CheckCode.C7_INVOICE_USAGE, C7,
+            CheckCode.C8_INVOICE_JOURNAL, C8);
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ZoneId ledgerZone;
+
+    public List<Finding> run(ReconciliationScope scope) {
+        MapSqlParameterSource params = parameters(scope);
+        List<Finding> findings = new ArrayList<>();
+        for (CheckCode check : CheckCode.values()) {
+            if (SAME_PARAMETERS.containsKey(check)) {
+                findings.addAll(query(jdbc, check, SAME_PARAMETERS.get(check), params));
+            } else if (check == CheckCode.C6_POSTED_NOT_BILLED) {
+                findings.addAll(postedNotBilled(scope.asOf()));
+            }
+        }
+        return findings;
+    }
+
+    /** The cycle rule stays in BillCycle: it gives each account its last day that should be billed by now. */
+    private List<Finding> postedNotBilled(LocalDate asOf) {
+        List<Long> accounts = new ArrayList<>();
+        List<Date> lastBilledDays = new ArrayList<>();
+        jdbc.query(C6_ACCOUNTS, rs -> {
+            // The newest cycle that ended at least BILLING_GRACE_DAYS before asOf.
+            LocalDate stillInGrace = asOf.minusDays(BILLING_GRACE_DAYS - 1);
+            BillCycle current = BillCycle.containing(rs.getInt("bill_cycle_day"), stillInGrace);
+            accounts.add(rs.getLong("finance_profile_id"));
+            lastBilledDays.add(Date.valueOf(current.start().minusDays(1)));
+        });
+        return query(jdbc, CheckCode.C6_POSTED_NOT_BILLED, C6, new MapSqlParameterSource()
+                .addValue("accounts", sqlArray("bigint", accounts))
+                .addValue("lastBilledDays", sqlArray("date", lastBilledDays))
+                .addValue("zone", ledgerZone.getId()));
+    }
+
+    private static AbstractSqlTypeValue sqlArray(String elementType, List<?> values) {
+        return new AbstractSqlTypeValue() {
+            @Override
+            protected Object createTypeValue(Connection con, int sqlType, String typeName) throws SQLException {
+                return con.createArrayOf(elementType, values.toArray());
+            }
+        };
+    }
+
+    static MapSqlParameterSource parameters(ReconciliationScope scope) {
+        return new MapSqlParameterSource()
+                .addValue("asOf", scope.asOf())
+                .addValue("usedBefore", scope.usedBefore().atOffset(ZoneOffset.UTC))
+                .addValue("postedBefore", scope.postedBefore())
+                .addValue("stuckBefore", scope.stuckBefore());
+    }
+
+    static List<Finding> query(NamedParameterJdbcTemplate jdbc, CheckCode check, String sql,
+                               MapSqlParameterSource params) {
+        return jdbc.query(sql, params, (rs, n) -> new Finding(check, rs.getString("record_ref"),
+                rs.getString("billing_account"), rs.getBigDecimal("expected"), rs.getBigDecimal("actual"),
+                rs.getString("message")));
+    }
+}
