@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.usage;
 
+import com.atharva.erp_telecom.billing.CreditNoteService;
 import com.atharva.erp_telecom.accounting.service.JournalEntryService;
 import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.accounting.service.PostingPeriodService;
@@ -23,11 +24,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Corrects or cancels a wrong charge that is not on an invoice yet. Nothing is edited: the old version is
- * reversed and kept, and the right content becomes the next version (KDD-53).
+ * Corrects or cancels a wrong charge. Nothing is edited: the old version is reversed and kept, and the right
+ * content becomes the next version (KDD-53). If the charge is on an invoice, a credit note takes it off first
+ * and the next bill run invoices the right one (KDD-50).
  *
  * Deliberately NOT @Transactional. It runs in two steps, like the pipeline:
- *   1. One transaction reverses the journal, marks the old version REVERSED, saves the new version as RATED
+ *   1. One transaction issues the credit note if needed, reverses the journal, marks the old version REVERSED, saves the new version as RATED
  *      and records who asked and why. Either all of it happens or nothing.
  *   2. The new version is posted like any usage, outside a transaction. If that fails, the row is still
  *      RATED: check C4 reports it and the stuck usage retry posts it.
@@ -43,13 +45,14 @@ public class UsageCorrectionService {
     private final JournalEntryService journals;
     private final PostingPeriodService periods;
     private final PostingDateRule postingDateRule;
+    private final CreditNoteService creditNotes;
     private final UsagePipeline pipeline;
     private final TransactionTemplate tx;
 
     public UsageCorrectionService(MediatedUsageRepository usage, MediationService mediationService,
                                   UsageConflictRepository conflicts, UsageCorrectionRepository corrections,
                                   JournalEntryService journals, PostingPeriodService periods,
-                                  PostingDateRule postingDateRule, UsagePipeline pipeline,
+                                  PostingDateRule postingDateRule, CreditNoteService creditNotes, UsagePipeline pipeline,
                                   PlatformTransactionManager transactionManager) {
         this.usage = usage;
         this.mediationService = mediationService;
@@ -58,11 +61,16 @@ public class UsageCorrectionService {
         this.journals = journals;
         this.periods = periods;
         this.postingDateRule = postingDateRule;
+        this.creditNotes = creditNotes;
         this.pipeline = pipeline;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    private record Versions(MediatedUsageEntity old, MediatedUsageEntity next) {
+    /** creditNoteNumber is NULL when the version was not on an invoice. */
+    private record Reversed(MediatedUsageEntity version, String creditNoteNumber) {
+    }
+
+    private record Corrected(Reversed old, MediatedUsageEntity next) {
     }
 
     /** The versions of a usage record, oldest first, and the corrections between them. */
@@ -78,8 +86,9 @@ public class UsageCorrectionService {
      */
     public CorrectionResult correct(UsageEvent corrected, int version, boolean reRate, String reason, String by) {
         corrected.validate();
-        Versions versions = tx.execute(t -> {
-            MediatedUsageEntity old = reverse(corrected.sourceSystem(), corrected.eventId(), version, by);
+        Corrected result = tx.execute(t -> {
+            Reversed reversed = reverse(corrected.sourceSystem(), corrected.eventId(), version, by);
+            MediatedUsageEntity old = reversed.version();
             String newContent = PayloadHash.of(corrected);
             if (!reRate && newContent.equals(old.getPayloadHash())) {
                 throw new RepairRefusedException("Version " + version + " already has this content");
@@ -87,10 +96,11 @@ public class UsageCorrectionService {
             MediatedUsageEntity next = mediationService.saveNextVersion(old, corrected, reRate);
             conflicts.accept(corrected.sourceSystem(), corrected.eventId(), newContent, by, reason, Instant.now());
             record(old, next, reason, by);
-            return new Versions(old, next);
+            return new Corrected(reversed, next);
         });
 
-        MediatedUsageEntity next = versions.next();
+        MediatedUsageEntity old = result.old().version();
+        MediatedUsageEntity next = result.next();
         MediationStatus status = next.getStatus();
         String problem = null;
         if (status == MediationStatus.RATED) {
@@ -105,21 +115,22 @@ public class UsageCorrectionService {
             }
         }
         log.info("Usage {} corrected by {} from version {} ({}) to {} ({}): {}", corrected.sourceTransactionId(), by,
-                version, versions.old().getAmount(), next.getVersion(), next.getAmount(), reason);
+                version, old.getAmount(), next.getVersion(), next.getAmount(), reason);
         return new CorrectionResult(corrected.sourceSystem(), corrected.eventId(), next.getVersion(), status,
-                versions.old().getAmount(), next.getAmount(), problem);
+                old.getAmount(), next.getAmount(), result.old().creditNoteNumber(), problem);
     }
 
     /** Takes the charge back without a new one, for usage that never happened. The source resending it stays a duplicate. */
     public CorrectionResult cancel(String sourceSystem, String eventId, int version, String reason, String by) {
-        MediatedUsageEntity old = tx.execute(t -> {
-            MediatedUsageEntity row = reverse(sourceSystem, eventId, version, by);
-            record(row, null, reason, by);
-            return row;
+        Reversed reversed = tx.execute(t -> {
+            Reversed r = reverse(sourceSystem, eventId, version, by);
+            record(r.version(), null, reason, by);
+            return r;
         });
+        MediatedUsageEntity old = reversed.version();
         log.info("Usage {}:{} version {} ({}) cancelled by {}: {}", sourceSystem, eventId, version, old.getAmount(), by, reason);
         return new CorrectionResult(sourceSystem, eventId, version, old.getStatus(), old.getAmount(),
-                BigDecimal.ZERO.setScale(old.getAmount().scale()), null);
+                BigDecimal.ZERO.setScale(old.getAmount().scale()), reversed.creditNoteNumber(), null);
     }
 
     public History history(String sourceSystem, String eventId) {
@@ -134,16 +145,17 @@ public class UsageCorrectionService {
 
     /**
      * Locks the version, checks that it may be taken back, and reverses it. The lock makes a second correction
-     * wait and then find the version REVERSED, and the bill run find it no longer POSTED (or this find it BILLED).
+     * wait and then find the version REVERSED, and the bill run find it no longer POSTED (or this find it BILLED
+     * and issue a credit note).
      */
-    private MediatedUsageEntity reverse(String sourceSystem, String eventId, int version, String by) {
+    private Reversed reverse(String sourceSystem, String eventId, int version, String by) {
         MediatedUsageEntity row = usage.findVersionForUpdate(sourceSystem, eventId, version)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No version " + version + " of usage " + sourceSystem + ":" + eventId));
         String refusal = switch (row.getStatus()) {
             case POSTED, ZERO_RATED -> null;
+            case BILLED -> row.getBilledInvoiceId() == null ? "is marked billed without an invoice" : null;
             case RATED -> "is not in the ledger yet; retry stuck usage first";
-            case BILLED -> "is on an invoice, so it needs a credit note";
             case REVERSED -> "was already corrected or cancelled";
         };
         if (refusal != null) {
@@ -152,10 +164,14 @@ public class UsageCorrectionService {
         }
 
         LocalDateTime reversedOn = postingDateRule.today();
+        String creditNoteNumber = null;
         try {
             // Checked for free usage too: its new version may cost something, and is posted today.
             periods.getRequiredOpenPeriod(row.getCompanyCode(), reversedOn.toLocalDate());
-            if (row.getStatus() == MediationStatus.POSTED) {
+            if (row.getStatus() == MediationStatus.BILLED) {
+                creditNoteNumber = creditNotes.issue(row).getCreditNoteNumber();
+            }
+            if (row.getStatus() != MediationStatus.ZERO_RATED) {
                 reversedOn = journals.reverse(row.getJournalEntryId(), by).getPostingDate();
             }
         } catch (IllegalPostingRuleException e) {
@@ -163,7 +179,7 @@ public class UsageCorrectionService {
         }
         row.setStatus(MediationStatus.REVERSED);
         row.setReversedOn(reversedOn);
-        return row;
+        return new Reversed(row, creditNoteNumber);
     }
 
     private void record(MediatedUsageEntity old, MediatedUsageEntity next, String reason, String by) {

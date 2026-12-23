@@ -1,5 +1,8 @@
 package com.atharva.erp_telecom.finance.persistence.repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
@@ -15,6 +18,11 @@ import java.util.Optional;
 @Repository
 public interface InvoiceRepository extends JpaRepository<InvoiceEntity,Long> {
     Optional<InvoiceEntity> findByInvoiceNumber(String invoiceNumber);
+
+    /** Locks the invoice until commit, so credit notes for it are issued one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from InvoiceEntity i where i.invoiceId = :invoiceId")
+    Optional<InvoiceEntity> findByIdForUpdate(Long invoiceId);
 
     Optional<InvoiceEntity> findByOrder(Order order);
 

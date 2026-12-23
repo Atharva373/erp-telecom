@@ -4,6 +4,7 @@ import com.atharva.erp_telecom.accounting.api.PostingPeriodPolicyController;
 import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRepository;
 import com.atharva.erp_telecom.accounting.service.PostingPeriodPolicyService;
 import com.atharva.erp_telecom.billing.BillRunService;
+import com.atharva.erp_telecom.billing.CreditNoteRepository;
 import com.atharva.erp_telecom.billing.DevBillingController;
 import com.atharva.erp_telecom.finance.api.CurrencyController;
 import com.atharva.erp_telecom.finance.service.CurrencyService;
@@ -48,6 +49,7 @@ class HardeningWebTest {
     @MockitoBean UserService userService;
     @MockitoBean BillRunService billRunService;
     @MockitoBean InvoiceRepository invoiceRepository;
+    @MockitoBean CreditNoteRepository creditNoteRepository;
     @MockitoBean JournalEntryRepository journalEntryRepository;
     @MockitoBean CurrencyService currencyService;
     @MockitoBean PostingPeriodPolicyService postingPeriodPolicyService;

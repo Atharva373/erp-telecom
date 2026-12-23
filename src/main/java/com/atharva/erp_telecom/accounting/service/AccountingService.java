@@ -1,6 +1,8 @@
 package com.atharva.erp_telecom.accounting.service;
 
 
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import com.atharva.erp_telecom.accounting.domain.event.AccountingEvent;
 import com.atharva.erp_telecom.accounting.engine.PostingEngine;
 import com.atharva.erp_telecom.accounting.engine.context.PostingContext;
@@ -66,6 +68,16 @@ public class AccountingService {
         }
     }
 
+
+    /**
+     * Posts inside the caller's transaction, for a journal that must be saved together with other changes or
+     * not at all. Unlike process() it cannot recover from a duplicate: the failed insert rolls everything
+     * back. So the caller has to make sure, with a lock, that it posts each event once.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public JournalEntryEntity postInTransaction(AccountingEvent event) {
+        return postingEngine.post(buildContext(event));
+    }
 
     /**
      * A reversed journal has no effect any more, so calling the event posted would leave it uncharged without

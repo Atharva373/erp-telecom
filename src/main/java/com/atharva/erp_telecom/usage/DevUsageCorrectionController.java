@@ -1,5 +1,7 @@
 package com.atharva.erp_telecom.usage;
 
+import com.atharva.erp_telecom.billing.CreditNoteEntity;
+import com.atharva.erp_telecom.billing.CreditNoteRepository;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.mediation.MediationStatus;
 import jakarta.validation.Valid;
@@ -25,7 +27,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Corrects or cancels a wrong charge that is not invoiced yet. A person's judgement, so never on a schedule (KDD-56). */
+/** Corrects or cancels a wrong charge, with a credit note if it is on an invoice. A person's judgement, so never on a schedule (KDD-56). */
 @PreAuthorize("hasRole('ADMIN')")
 @RestController
 @RequestMapping("/dev/usage/corrections")
@@ -34,6 +36,7 @@ import java.util.stream.Collectors;
 public class DevUsageCorrectionController {
 
     private final UsageCorrectionService service;
+    private final CreditNoteRepository creditNotes;
 
     /** The usage as it should have been sent. */
     public record Content(@NotBlank String companyCode, @NotBlank String subscriberId, @NotNull UsageType usageType,
@@ -55,14 +58,14 @@ public class DevUsageCorrectionController {
                                 @NotBlank @Size(max = 500) String reason) {
     }
 
-    /** One version of the charge. The last three fields say why it no longer counts, when it does not. */
+    /** One version of the charge. The last four fields say why it no longer counts, when it does not. */
     public record Version(int version, MediationStatus status, String subscriberId, BigDecimal quantity, UsageUnit unit,
                           BigDecimal ratePerUnit, BigDecimal amount, Long journalId, LocalDateTime postingDate,
-                          LocalDateTime reversedOn, String reversedBy, String reason) {
-        static Version of(MediatedUsageEntity m, UsageCorrectionEntity c) {
+                          LocalDateTime reversedOn, String reversedBy, String reason, String creditNoteNumber) {
+        static Version of(MediatedUsageEntity m, UsageCorrectionEntity c, String creditNoteNumber) {
             return new Version(m.getVersion(), m.getStatus(), m.getSubscriberId(), m.getQuantity(), m.getUnit(),
                     m.getRatePerUnit(), m.getAmount(), m.getJournalEntryId(), m.getPostingDate(), m.getReversedOn(),
-                    c == null ? null : c.getCorrectedBy(), c == null ? null : c.getReason());
+                    c == null ? null : c.getCorrectedBy(), c == null ? null : c.getReason(), creditNoteNumber);
         }
     }
 
@@ -83,6 +86,10 @@ public class DevUsageCorrectionController {
         UsageCorrectionService.History history = service.history(sourceSystem, eventId);
         Map<Long, UsageCorrectionEntity> byOldVersion = history.corrections().stream()
                 .collect(Collectors.toMap(UsageCorrectionEntity::getOldUsageId, Function.identity()));
-        return history.versions().stream().map(m -> Version.of(m, byOldVersion.get(m.getId()))).toList();
+        Map<Long, String> creditNoteNumbers = creditNotes.findByUsageIdIn(
+                        history.versions().stream().map(MediatedUsageEntity::getId).toList()).stream()
+                .collect(Collectors.toMap(CreditNoteEntity::getUsageId, CreditNoteEntity::getCreditNoteNumber));
+        return history.versions().stream()
+                .map(m -> Version.of(m, byOldVersion.get(m.getId()), creditNoteNumbers.get(m.getId()))).toList();
     }
 }

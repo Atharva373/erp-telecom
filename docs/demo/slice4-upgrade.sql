@@ -30,3 +30,14 @@ WHERE m.payload_mismatch_count > 0
 ALTER TABLE mediated_usage DROP CONSTRAINT IF EXISTS mediated_usage_status_check;
 ALTER TABLE mediated_usage DROP CONSTRAINT IF EXISTS uk_mediated_usage_source;
 ALTER TABLE mediated_usage ADD CONSTRAINT uk_mediated_usage_source UNIQUE (source_system, source_event_id, version);
+
+-- Step 7: the posting rule for credit notes, the invoice rule with the sides swapped. Hibernate creates the
+-- credit_note table. Uses the fixed ids of usage-demo-seed.sql.
+INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)
+VALUES (3, 'USAGE_CREDIT_NOTE', 'CREDIT_NOTE_ISSUED', 'Credit note: billed back to unbilled, minus GST output', true, '2026-01-01', NOW()) ON CONFLICT DO NOTHING;
+INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
+VALUES (8, 3, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
+       (9, 3, 4, 'DEBIT', 20, '#CGST_AMOUNT', NOW()),
+       (10, 3, 5, 'DEBIT', 21, '#SGST_AMOUNT', NOW()),
+       (11, 3, 6, 'DEBIT', 22, '#IGST_AMOUNT', NOW()),
+       (12, 3, 3, 'CREDIT', 30, '#AMOUNT + #TAX_AMOUNT', NOW()) ON CONFLICT DO NOTHING;

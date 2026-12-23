@@ -125,7 +125,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
         CorrectionResult result = correct("wrong", 1, "125");
 
         assertThat(result).isEqualTo(new CorrectionResult("SW1", "wrong", 2, MediationStatus.POSTED,
-                new BigDecimal("125.00"), new BigDecimal("12.50"), null));
+                new BigDecimal("125.00"), new BigDecimal("12.50"), null, null));
         assertThat(versions("wrong")).containsExactly("1 REVERSED 125.00", "2 POSTED 12.50");
         assertThat(unbilled("wrong")).isEqualByComparingTo("12.50");
         assertThat(jdbc.queryForList("SELECT DISTINCT posting_date::date::text FROM journal_entries "
@@ -172,7 +172,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
     }
 
     @Test
-    void aCorrectionDuringTheBillRunBillsEachUsageOnceWithTheRightAmount() {
+    void aCorrectionDuringTheBillRunLeavesEachUsageChargedOnceWithTheRightAmount() {
         LocalDate january = LocalDate.parse("2027-01-31");
         for (int i = 0; i < 20; i++) {
             charge("race-" + i, "100");
@@ -184,17 +184,17 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
                 correct("race-" + i, 1, "50");
                 corrected++;
             } catch (RepairRefusedException e) {
-                assertThat(e).hasMessageContaining("credit note");
+                assertThat(e).hasMessageContaining("not in the ledger yet");   // billed a moment ago
             }
         }
         bill.join();
         // A run that lost against a correction bills nothing for the account; the next run picks it up.
         assertThat(billRun.run(january).failed()).isZero();
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mediated_usage WHERE source_event_id LIKE 'race-%' "
-                + "AND status = 'BILLED' AND amount = 5", Integer.class)).isEqualTo(corrected);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mediated_usage WHERE source_event_id LIKE 'race-%' "
-                + "AND status = 'BILLED'", Integer.class)).isEqualTo(20);
+        // Corrected before the run took it: billed at 5. Corrected after: credited, and 5 waits for the next run.
+        assertThat(jdbc.queryForList("SELECT amount FROM mediated_usage WHERE source_event_id LIKE 'race-%' "
+                + "AND status IN ('BILLED', 'POSTED')", BigDecimal.class)).hasSize(20)
+                .filteredOn(amount -> amount.compareTo(new BigDecimal("5")) == 0).hasSize(corrected);
         assertThat(findings(january)).isEmpty();
     }
 
@@ -280,8 +280,6 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
         } finally {
             jdbc.update("UPDATE posting_periods SET status = 'OPEN' WHERE fiscal_year = 2027");
         }
-        assertThatThrownBy(() -> correct("call-1", 1, "50")).isInstanceOf(RepairRefusedException.class)
-                .hasMessageContaining("credit note");
         assertThat(versions("refused")).containsExactly("1 POSTED 10.00");
         assertThat(journals("refused")).isEqualTo(1);
     }

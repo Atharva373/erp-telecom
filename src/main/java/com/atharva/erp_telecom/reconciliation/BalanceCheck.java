@@ -16,7 +16,7 @@ import java.util.List;
 public class BalanceCheck {
 
     // Every version of a usage adds its amount on the day it was posted and takes it off on the day its invoice
-    // was posted or the version was reversed. Going by posting dates, not by today's status or the usage date, keeps any past day right
+    // was posted or the version was reversed. A credit note puts it back before the reversal takes it off. Going by posting dates, not by today's status or the usage date, keeps any past day right
     // when a late posting lands in a later period (KDD-48). The journal's date stands in while the status
     // update has not happened yet, so work in progress does not look like a difference; without a journal
     // there is no date and no movement.
@@ -42,6 +42,9 @@ public class BalanceCheck {
                 SELECT m.finance_profile_id::text, -m.amount, m.reversed_on
                 FROM mediated_usage m
                 WHERE m.status = 'REVERSED'
+                UNION ALL
+                SELECT c.finance_profile_id::text, c.amount, c.posting_date
+                FROM credit_note c
             ), unbilled AS (
                 SELECT account, SUM(amount) AS total
                 FROM movement

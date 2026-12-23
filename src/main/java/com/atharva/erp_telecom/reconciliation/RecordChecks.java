@@ -35,6 +35,8 @@ public class RecordChecks {
                     + "|| m.source_event_id ELSE 'REVISION:' || m.id END";
     static final String INVOICE_JOURNAL_KEY =
             "i.company_code || ':INVOICE_GENERATED:BILLRUN:' || i.invoice_number";
+    static final String CREDIT_NOTE_JOURNAL_KEY =
+            "c.company_code || ':CREDIT_NOTE_ISSUED:CORRECTION:' || c.credit_note_number";
 
     private static final String USAGE_REF = "'usage:' || m.source_system || ':' || m.source_event_id "
             + "|| CASE WHEN m.version = 1 THEN '' ELSE ':v' || m.version END";
@@ -165,7 +167,8 @@ public class RecordChecks {
                             AND m.status = 'POSTED' AND m.billed_invoice_id IS NULL)
             """;
 
-    // Invoices whose usage does not add up, then billed usage whose invoice does not fit.
+    // Invoices whose usage does not add up, then billed usage whose invoice does not fit. A version that was
+    // credited later still counts for its invoice, because the invoice never changes; it needs its credit note.
     private static final String C7 = """
             SELECT * FROM (
                 SELECT 'invoice:' || i.invoice_number AS record_ref, i.finance_profile_id::text AS billing_account,
@@ -185,17 +188,26 @@ public class RecordChecks {
                                 THEN 'Invoice id ' || m.billed_invoice_id || ' does not exist'
                             WHEN i.finance_profile_id IS DISTINCT FROM m.finance_profile_id
                                 THEN 'On invoice ' || i.invoice_number || ' of another billing account'
-                            WHEN m.status <> 'BILLED' THEN 'On invoice ' || i.invoice_number || ' but still ' || m.status
+                            WHEN m.status NOT IN ('BILLED', 'REVERSED')
+                                THEN 'On invoice ' || i.invoice_number || ' but still ' || m.status
+                            WHEN m.status = 'REVERSED' AND c.id IS NULL
+                                THEN 'On invoice ' || i.invoice_number || ' and reversed without a credit note'
+                            WHEN m.status = 'BILLED' AND c.id IS NOT NULL
+                                THEN 'Credited by ' || c.credit_note_number || ' but still BILLED'
+                            WHEN c.invoice_id <> m.billed_invoice_id OR c.amount <> m.amount
+                                THEN 'Credit note ' || c.credit_note_number || ' has another invoice or amount'
                        END
                 FROM mediated_usage m
                 LEFT JOIN invoice i ON i.invoice_id = m.billed_invoice_id
+                LEFT JOIN credit_note c ON c.usage_id = m.id
                 WHERE m.occurred_at < :usedBefore AND (m.status = 'BILLED' OR m.billed_invoice_id IS NOT NULL)
             ) found
             WHERE message IS NOT NULL
             ORDER BY record_ref
             """.formatted(USAGE_REF);
 
-    // Both directions again: invoices whose journal is missing or wrong, then journals without an invoice.
+    // Both directions again: invoices whose journal is missing or wrong, then journals without an invoice, and
+    // the same two for credit notes.
     private static final String C8 = """
             SELECT * FROM (
                 SELECT 'invoice:' || i.invoice_number AS record_ref, i.finance_profile_id::text AS billing_account,
@@ -220,10 +232,31 @@ public class RecordChecks {
                 WHERE j.event_type = 'INVOICE_GENERATED' AND j.posting_date < :postedBefore
                   AND j.reversal_of IS NULL AND NOT j.reversed
                   AND NOT EXISTS (SELECT 1 FROM invoice i WHERE %s = j.idempotency_key)
+                UNION ALL
+                SELECT 'credit-note:' || c.credit_note_number, c.finance_profile_id::text,
+                       c.total_amount, COALESCE(j.total_debit, 0),
+                       CASE WHEN j.id IS NULL THEN 'Has no journal'
+                            WHEN j.reversed THEN 'Journal ' || j.id || ' was reversed'
+                            WHEN j.total_debit <> c.total_amount THEN 'Journal ' || j.id || ' has another amount'
+                            WHEN j.finance_profile_id IS DISTINCT FROM c.finance_profile_id::text
+                                THEN 'Journal ' || j.id || ' is on billing account ' || COALESCE(j.finance_profile_id, 'none')
+                            WHEN c.journal_entry_id <> j.id
+                                THEN 'Points to journal ' || c.journal_entry_id || ' instead of ' || j.id
+                       END
+                FROM credit_note c
+                LEFT JOIN journal_entries j ON j.idempotency_key = %s
+                WHERE c.posting_date < :postedBefore
+                UNION ALL
+                SELECT 'journal:' || j.id, j.finance_profile_id, 0, j.total_debit,
+                       'Credit note journal without a credit note: ' || COALESCE(j.source_transaction_id, 'no source')
+                FROM journal_entries j
+                WHERE j.event_type = 'CREDIT_NOTE_ISSUED' AND j.posting_date < :postedBefore
+                  AND j.reversal_of IS NULL AND NOT j.reversed
+                  AND NOT EXISTS (SELECT 1 FROM credit_note c WHERE %s = j.idempotency_key)
             ) found
             WHERE message IS NOT NULL
             ORDER BY record_ref
-            """.formatted(INVOICE_JOURNAL_KEY, INVOICE_JOURNAL_KEY);
+            """.formatted(INVOICE_JOURNAL_KEY, INVOICE_JOURNAL_KEY, CREDIT_NOTE_JOURNAL_KEY, CREDIT_NOTE_JOURNAL_KEY);
 
     private static final Map<CheckCode, String> SAME_PARAMETERS = Map.of(
             CheckCode.C1_REJECTED_USAGE, C1,

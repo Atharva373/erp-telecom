@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.billing;
 
+import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRepository;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
@@ -13,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +36,7 @@ public class DevBillingController {
     private final BillRunService billRunService;
     private final InvoiceRepository invoiceRepository;
     private final JournalEntryRepository journalEntryRepository;
+    private final CreditNoteRepository creditNotes;
 
     /** Bills every account whose cycle closes on runDate, e.g. POST /dev/billing/runs?runDate=2026-12-31 */
     @PostMapping("/runs")
@@ -49,6 +52,29 @@ public class DevBillingController {
                 .map(i -> ResponseEntity.ok(view(i)))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("message", "No invoice " + invoiceNumber)));
+    }
+
+    /** One credit note with its journal. */
+    @GetMapping("/credit-notes/{creditNoteNumber}")
+    @Transactional(readOnly = true)
+    public Map<String, Object> creditNote(@PathVariable String creditNoteNumber) {
+        CreditNoteEntity note = creditNotes.findByCreditNoteNumber(creditNoteNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("No credit note " + creditNoteNumber));
+        Map<String, Object> out = view(note);
+        journalEntryRepository.findById(note.getJournalEntryId()).ifPresent(j -> out.put("journal", journal(j)));
+        return out;
+    }
+
+    private static Map<String, Object> view(CreditNoteEntity c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("creditNoteNumber", c.getCreditNoteNumber());
+        out.put("issuedOn", c.getPostingDate());
+        out.put("amount", c.getAmount());
+        out.put("cgst", c.getCgstAmount());
+        out.put("sgst", c.getSgstAmount());
+        out.put("igst", c.getIgstAmount());
+        out.put("totalAmount", c.getTotalAmount());
+        return out;
     }
 
     private Map<String, Object> view(InvoiceEntity i) {
@@ -68,6 +94,11 @@ public class DevBillingController {
         out.put("igst", i.getIgstAmount());
         out.put("taxTotal", i.getTaxTotal());
         out.put("totalAmount", i.getTotalAmount());
+        // The invoice stays as it was issued; what the customer owes for it is total minus credit notes.
+        List<CreditNoteEntity> credits = creditNotes.findByInvoiceIdOrderById(i.getInvoiceId());
+        out.put("creditNotes", credits.stream().map(DevBillingController::view).toList());
+        out.put("totalAfterCredits", credits.stream().map(CreditNoteEntity::getTotalAmount)
+                .reduce(i.getTotalAmount(), BigDecimal::subtract));
         out.put("lines", i.getInvoiceItemEntities().stream().map(l -> {
             Map<String, Object> line = new LinkedHashMap<>();
             line.put("usageType", l.getUsageType());

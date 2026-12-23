@@ -74,3 +74,13 @@ VALUES (3, 2, 3, 'DEBIT', 10, '#AMOUNT + #TAX_AMOUNT', NOW()),
 -- The billing account needs a place of supply to pick CGST+SGST vs IGST (27 = Maharashtra, same as PHOTON_MH).
 UPDATE finance_profile SET place_of_supply_state_code = '27'
 WHERE finance_profile_id = 11 AND place_of_supply_state_code IS NULL;
+
+-- Slice 4: the credit note rule is the invoice rule with the sides swapped.
+INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)
+VALUES (3, 'USAGE_CREDIT_NOTE', 'CREDIT_NOTE_ISSUED', 'Credit note: billed back to unbilled, minus GST output', true, '2026-01-01', NOW()) ON CONFLICT DO NOTHING;
+INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
+VALUES (8, 3, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
+       (9, 3, 4, 'DEBIT', 20, '#CGST_AMOUNT', NOW()),
+       (10, 3, 5, 'DEBIT', 21, '#SGST_AMOUNT', NOW()),
+       (11, 3, 6, 'DEBIT', 22, '#IGST_AMOUNT', NOW()),
+       (12, 3, 3, 'CREDIT', 30, '#AMOUNT + #TAX_AMOUNT', NOW()) ON CONFLICT DO NOTHING;

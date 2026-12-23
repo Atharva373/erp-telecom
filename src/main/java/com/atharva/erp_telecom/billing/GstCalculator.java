@@ -44,15 +44,19 @@ public final class GstCalculator {
     }
 
     public GstBreakdown calculate(BigDecimal subtotal, String supplierStateCode, String placeOfSupplyStateCode) {
+        if (isBlank(supplierStateCode) || isBlank(placeOfSupplyStateCode)) {
+            throw new IllegalStateException("GST needs both the company state code and the billing account's place of supply");
+        }
+        return calculate(subtotal, supplierStateCode.trim().equals(placeOfSupplyStateCode.trim()));
+    }
+
+    public GstBreakdown calculate(BigDecimal subtotal, boolean intraState) {
         Objects.requireNonNull(subtotal, "subtotal");
         if (subtotal.signum() < 0) {
             throw new IllegalArgumentException("Negative subtotal " + subtotal + "; credits are a credit note, not an invoice");
         }
-        if (isBlank(supplierStateCode) || isBlank(placeOfSupplyStateCode)) {
-            throw new IllegalStateException("GST needs both the company state code and the billing account's place of supply");
-        }
 
-        if (supplierStateCode.trim().equals(placeOfSupplyStateCode.trim())) {
+        if (intraState) {
             BigDecimal tax = percent(subtotal, cgstRate.add(sgstRate));
             BigDecimal cgst = tax.divide(TWO, 2, RoundingMode.HALF_UP);
             return new GstBreakdown(cgst, tax.subtract(cgst), zero());

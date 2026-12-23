@@ -69,3 +69,13 @@ VALUES (3, 2, 3, 'DEBIT', 10, '#AMOUNT + #TAX_AMOUNT', NOW()),
        (5, 2, 4, 'CREDIT', 30, '#CGST_AMOUNT', NOW()),
        (6, 2, 5, 'CREDIT', 31, '#SGST_AMOUNT', NOW()),
        (7, 2, 6, 'CREDIT', 32, '#IGST_AMOUNT', NOW());
+
+-- Slice 4: the credit note rule is the invoice rule with the sides swapped.
+INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)
+VALUES (3, 'USAGE_CREDIT_NOTE', 'CREDIT_NOTE_ISSUED', 'Credit note: billed back to unbilled, minus GST output', true, '2026-01-01', NOW());
+INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
+VALUES (8, 3, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
+       (9, 3, 4, 'DEBIT', 20, '#CGST_AMOUNT', NOW()),
+       (10, 3, 5, 'DEBIT', 21, '#SGST_AMOUNT', NOW()),
+       (11, 3, 6, 'DEBIT', 22, '#IGST_AMOUNT', NOW()),
+       (12, 3, 3, 'CREDIT', 30, '#AMOUNT + #TAX_AMOUNT', NOW());
