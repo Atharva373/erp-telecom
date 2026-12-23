@@ -132,7 +132,7 @@ class CreditNoteIntegrationTest extends ReconciliationTestBase {
     @Test
     @WithMockUser(roles = "ADMIN")
     void aWrongInvoicedChargeIsCreditedWithItsGstAndTheRightOneIsBilledNext() throws Exception {
-        CorrectionResult result = service.correct(call("call-1", "100"), 1, false, "Wrong duration", "asha");
+        CorrectionResult result = service.correct(call("call-1", "100"), 1, "Wrong duration", "asha");
         assertThat(result.newAmount()).isEqualByComparingTo("10.00");
 
         Map<String, Object> note = creditNote(result.creditNoteNumber());

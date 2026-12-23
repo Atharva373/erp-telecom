@@ -74,15 +74,38 @@ public class RecordChecks {
     // rated_quantity is stored with 6 decimals but was rated with all of them (1 KB = 0.0009765625 MB), so
     // the amount is right when it lies between the results for the smallest and largest quantity that
     // would be stored as this one.
+    //
+    // The price itself must be the one the price table has for the usage date. The table can gain an earlier
+    // start date after the charge was made, so this finds charges made before a late price entry. A reversed
+    // version charges nothing any more, so its price no longer matters.
     private static final String C2 = """
-            SELECT %s AS record_ref, m.finance_profile_id::text AS billing_account,
-                   ROUND(m.rated_quantity * m.rate_per_unit, 2) AS expected, m.amount AS actual,
-                   'Amount does not follow from quantity ' || m.rated_quantity || ' and rate ' || m.rate_per_unit AS message
-            FROM mediated_usage m
-            WHERE m.occurred_at < :usedBefore
-              AND m.amount NOT BETWEEN ROUND((m.rated_quantity - 0.0000005) * m.rate_per_unit, 2)
-                                   AND ROUND((m.rated_quantity + 0.0000005) * m.rate_per_unit, 2)
-            ORDER BY m.id
+            SELECT record_ref, billing_account, ROUND(rated_quantity * expected_rate, 2) AS expected, amount AS actual, message
+            FROM (
+                SELECT m.id, %s AS record_ref, m.finance_profile_id::text AS billing_account, m.rated_quantity, m.amount,
+                       CASE WHEN calc.wrong THEN m.rate_per_unit ELSE price.rate_per_unit END AS expected_rate,
+                       CASE WHEN calc.wrong
+                                THEN 'Amount does not follow from quantity ' || m.rated_quantity || ' and rate ' || m.rate_per_unit
+                            WHEN m.status = 'REVERSED' THEN NULL
+                            WHEN price.rate_per_unit IS NULL
+                                THEN 'Charged at ' || m.rate_per_unit || ' but there is no ' || m.usage_type || ' price for ' || day.used_on
+                            WHEN price.rate_per_unit <> m.rate_per_unit
+                                THEN 'Charged at ' || m.rate_per_unit || ' but the ' || m.usage_type || ' price for ' || day.used_on
+                                     || ' is ' || price.rate_per_unit
+                       END AS message
+                FROM mediated_usage m
+                CROSS JOIN LATERAL (SELECT CAST(m.occurred_at AT TIME ZONE :zone AS date) AS used_on) day
+                CROSS JOIN LATERAL (SELECT m.amount NOT BETWEEN ROUND((m.rated_quantity - 0.0000005) * m.rate_per_unit, 2)
+                                                            AND ROUND((m.rated_quantity + 0.0000005) * m.rate_per_unit, 2) AS wrong) calc
+                LEFT JOIN usage_rate used ON used.id = m.usage_rate_id
+                LEFT JOIN contracts c ON c.contract_id = m.contract_id
+                LEFT JOIN LATERAL (SELECT r.rate_per_unit FROM usage_rate r
+                                   WHERE r.charge_plan_id = COALESCE(used.charge_plan_id, c.charge_plan_id)
+                                     AND r.usage_type = m.usage_type AND r.effective_from <= day.used_on
+                                   ORDER BY r.effective_from DESC, r.id DESC LIMIT 1) price ON true
+                WHERE m.occurred_at < :usedBefore
+            ) found
+            WHERE message IS NOT NULL
+            ORDER BY id
             """.formatted(USAGE_REF);
 
     private static final String C3 = """
@@ -271,7 +294,7 @@ public class RecordChecks {
     private final ZoneId ledgerZone;
 
     public List<Finding> run(ReconciliationScope scope) {
-        MapSqlParameterSource params = parameters(scope);
+        MapSqlParameterSource params = parameters(scope).addValue("zone", ledgerZone.getId());
         List<Finding> findings = new ArrayList<>();
         for (CheckCode check : CheckCode.values()) {
             if (SAME_PARAMETERS.containsKey(check)) {

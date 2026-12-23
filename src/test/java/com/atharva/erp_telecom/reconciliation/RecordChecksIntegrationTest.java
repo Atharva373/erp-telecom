@@ -95,6 +95,19 @@ class RecordChecksIntegrationTest extends ReconciliationTestBase {
     }
 
     @Test
+    void c2UsageOlderThanThePriceTableIsCheckedThroughItsContract() {
+        breakIt("UPDATE mediated_usage SET usage_rate_id = NULL WHERE source_event_id = 'call-1'");
+        assertThat(findings()).isEmpty();
+    }
+
+    @Test
+    void c2NoPriceForTheUsageDate() {
+        breakIt("UPDATE usage_rate SET effective_from = '2026-12-11' WHERE usage_type = 'DATA'");
+        assertThat(findings()).singleElement().asString().startsWith("C2 usage:SW1:late")
+                .endsWith("there is no DATA price for 2026-12-10");
+    }
+
+    @Test
     void c3ConflictingPayload() {
         breakIt("INSERT INTO usage_conflict (source_system, source_event_id, payload_hash, received_on, status) "
                 + "VALUES ('SW1', 'call-1', 'x', NOW(), 'OPEN')");

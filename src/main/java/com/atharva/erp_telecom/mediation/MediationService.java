@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,21 +48,19 @@ public class MediationService {
      */
     @Transactional
     public MediatedUsageEntity mediateAndRate(UsageEvent event) {
-        return rateAndSave(event, 1, null);
+        return rateAndSave(event, 1);
     }
 
     /**
-     * The next version of a usage record, with corrected content. It keeps the original rate as long as the
-     * usage stays on the same contract, because a wrong quantity is no reason to reprice; reRate asks for
-     * the price table's rate on the usage date (KDD-54).
+     * The next version of a usage record, with corrected content. It is priced like any usage, for its own
+     * date and type, so a wrong quantity never picks up a later price change by accident (KDD-76).
      */
     @Transactional
-    public MediatedUsageEntity saveNextVersion(MediatedUsageEntity previous, UsageEvent corrected, boolean reRate) {
-        return rateAndSave(corrected, previous.getVersion() + 1, reRate ? null : previous);
+    public MediatedUsageEntity saveNextVersion(MediatedUsageEntity previous, UsageEvent corrected) {
+        return rateAndSave(corrected, previous.getVersion() + 1);
     }
 
-    /** keepRateOf: use this row's rate when the usage is on the same contract. NULL for the price table's rate on the usage date. */
-    private MediatedUsageEntity rateAndSave(UsageEvent event, int version, MediatedUsageEntity keepRateOf) {
+    private MediatedUsageEntity rateAndSave(UsageEvent event, int version) {
         LocalDate usageDate = LocalDate.ofInstant(event.occurredAt(), ledgerZone);
 
         Contract contract = contractRepository
@@ -92,20 +89,12 @@ public class MediationService {
                     + " differs from billing account currency " + billingAccount.getCurrencyCode());
         }
 
-        BigDecimal rate;
-        Long usageRateId;
-        if (keepRateOf != null && keepRateOf.getContractId().equals(contract.getContractId())) {
-            rate = keepRateOf.getRatePerUnit();
-            usageRateId = keepRateOf.getUsageRateId();
-        } else {
-            // The price on the day of use, however late the event arrives or is replayed.
-            UsageRateEntity price = usageRates.findPriceOn(plan.getChargePlanId(), event.usageType(), usageDate)
-                    .orElseThrow(() -> new InvalidUsageEventException("No " + event.usageType()
-                            + " price on charge plan " + plan.getChargePlanId() + " for " + usageDate));
-            rate = price.getRatePerUnit();
-            usageRateId = price.getId();
-        }
-        RatedUsage rated = ratingService.rate(event.usageType(), event.quantity(), event.unit(), rate);
+        // The price on the day of use, however late the event arrives, is replayed or is corrected.
+        UsageRateEntity price = usageRates.findPriceOn(plan.getChargePlanId(), event.usageType(), usageDate)
+                .orElseThrow(() -> new InvalidUsageEventException("No " + event.usageType()
+                        + " price on charge plan " + plan.getChargePlanId() + " for " + usageDate));
+        RatedUsage rated = ratingService.rate(event.usageType(), event.quantity(), event.unit(),
+                price.getRatePerUnit());
 
         MediatedUsageEntity row = new MediatedUsageEntity();
         row.setSourceSystem(event.sourceSystem());
@@ -122,7 +111,7 @@ public class MediationService {
         row.setRatedQuantity(rated.ratedQuantity());
         row.setOccurredAt(event.occurredAt());
         row.setRatePerUnit(rated.ratePerUnit());
-        row.setUsageRateId(usageRateId);
+        row.setUsageRateId(price.getId());
         row.setAmount(rated.amount());
         row.setCurrencyCode(plan.getCurrency());
         row.setStatus(rated.amount().signum() == 0 ? MediationStatus.ZERO_RATED : MediationStatus.RATED);

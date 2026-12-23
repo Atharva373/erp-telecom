@@ -43,9 +43,9 @@ public class DevUsageCorrectionController {
                           @NotNull BigDecimal quantity, @NotNull UsageUnit unit, @NotNull Instant occurredAt) {
     }
 
-    /** reRate is optional: without it the original rate stays. */
+    /** The new charge always gets the price of its usage date, so there is no price to send. */
     public record CorrectRequest(@NotBlank String sourceSystem, @NotBlank String eventId, @NotNull Integer version,
-                                 @NotNull @Valid Content corrected, boolean reRate,
+                                 @NotNull @Valid Content corrected,
                                  @NotBlank @Size(max = 500) String reason) {
         UsageEvent event() {
             return new UsageEvent(UsageEvent.SUPPORTED_SCHEMA_VERSION, eventId, sourceSystem, corrected.companyCode(),
@@ -71,7 +71,7 @@ public class DevUsageCorrectionController {
 
     @PostMapping
     public CorrectionResult correct(@Valid @RequestBody CorrectRequest request, Principal user) {
-        return service.correct(request.event(), request.version(), request.reRate(), request.reason(), user.getName());
+        return service.correct(request.event(), request.version(), request.reason(), user.getName());
     }
 
     /** Its own path, so that a correction with its content forgotten can never cancel a charge. */

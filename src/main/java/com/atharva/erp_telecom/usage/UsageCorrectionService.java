@@ -78,22 +78,22 @@ public class UsageCorrectionService {
     }
 
     /**
-     * Charges the usage again with this content.
+     * Charges the usage again with this content, at the price of its usage date. Sending the same content is
+     * how a charge gets a price that was entered late; it is refused when that would change nothing.
      *
      * @param version the version the person looked at. If it was corrected meanwhile the request is refused,
      *                so a double click or an outdated screen changes nothing
-     * @param reRate  use the price table's rate on the usage date instead of the original rate
      */
-    public CorrectionResult correct(UsageEvent corrected, int version, boolean reRate, String reason, String by) {
+    public CorrectionResult correct(UsageEvent corrected, int version, String reason, String by) {
         corrected.validate();
         Corrected result = tx.execute(t -> {
             Reversed reversed = reverse(corrected.sourceSystem(), corrected.eventId(), version, by);
             MediatedUsageEntity old = reversed.version();
             String newContent = PayloadHash.of(corrected);
-            if (!reRate && newContent.equals(old.getPayloadHash())) {
-                throw new RepairRefusedException("Version " + version + " already has this content");
+            MediatedUsageEntity next = mediationService.saveNextVersion(old, corrected);
+            if (newContent.equals(old.getPayloadHash()) && next.getRatePerUnit().compareTo(old.getRatePerUnit()) == 0) {
+                throw new RepairRefusedException("Version " + version + " already has this content and price");
             }
-            MediatedUsageEntity next = mediationService.saveNextVersion(old, corrected, reRate);
             conflicts.accept(corrected.sourceSystem(), corrected.eventId(), newContent, by, reason, Instant.now());
             record(old, next, reason, by);
             return new Corrected(reversed, next);

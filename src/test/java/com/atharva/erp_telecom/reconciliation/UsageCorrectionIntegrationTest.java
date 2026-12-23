@@ -97,7 +97,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
     }
 
     private CorrectionResult correct(String eventId, int version, String seconds) {
-        return service.correct(call(eventId, "SUB-1001", seconds), version, false, "Switch sent a wrong duration", "asha");
+        return service.correct(call(eventId, "SUB-1001", seconds), version, "Switch sent a wrong duration", "asha");
     }
 
     /** One line per version: number, status, amount. */
@@ -143,7 +143,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
         assertThatThrownBy(() -> correct("twice", 1, "300")).isInstanceOf(RepairRefusedException.class)
                 .hasMessageContaining("already corrected");
         assertThatThrownBy(() -> correct("twice", 2, "200")).isInstanceOf(RepairRefusedException.class)
-                .hasMessageContaining("already has this content");
+                .hasMessageContaining("already has this content and price");
         assertThatThrownBy(() -> correct("twice", 3, "300")).isInstanceOf(ResourceNotFoundException.class);
 
         correct("twice", 2, "100");   // back to the first content
@@ -238,26 +238,57 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usage_conflict WHERE source_event_id = 'resent'", Long.class)).isEqualTo(1);
     }
 
-    @Test
-    void theOriginalRateStaysUnlessAskedOrTheContractChanges() {
-        charge("rate", "100");
-        charge("moved", "100");
+    // The prices these two tests add start after the 10th, so they leave the other tests' usage alone.
+    private void price(UsageType type, String rate, String from) {
         jdbc.update("""
                 INSERT INTO usage_rate (charge_plan_id, usage_type, rate_per_unit, effective_from, reason, created_by, created_on)
-                VALUES (1, 'VOICE', 0.2, '2000-01-01', 'Replaces 0.10', 'rate-test', NOW())
-                """);
-        try {
-            assertThat(correct("rate", 1, "50").newAmount()).isEqualByComparingTo("5.00");
-            assertThat(service.correct(call("rate", "SUB-1001", "50"), 2, true, "Price agreed", "asha").newAmount())
-                    .isEqualByComparingTo("10.00");
-            // SUB-2001 has another contract and billing account, so its own plan decides.
-            assertThat(service.correct(call("moved", "SUB-2001", "100"), 1, false, "Wrong subscriber", "asha").newAmount())
-                    .isEqualByComparingTo("20.00");
-        } finally {
-            jdbc.update("DELETE FROM usage_rate WHERE created_by = 'rate-test'");
-        }
+                VALUES (1, ?, ?, CAST(? AS date), 'Test', 'test', NOW())
+                """, type.name(), new BigDecimal(rate), from);
+    }
+
+    private static UsageEvent usage(String eventId, UsageType type, String quantity, UsageUnit unit, String day) {
+        return new UsageEvent(1, eventId, "SW1", "PHOTON_MH", "SUB-1001", type, new BigDecimal(quantity), unit,
+                Instant.parse(day + "T10:15:30Z"));
+    }
+
+    @Test
+    void aCorrectionIsPricedForItsOwnUsageDateAndType() {
+        charge("rate", "100");
+        charge("moved", "100");
+        price(UsageType.VOICE, "0.20", "2026-12-20");
+        price(UsageType.DATA, "0.03", "2026-12-20");
+
+        // Today's price is 0.20, but the call was on the 10th.
+        assertThat(correct("rate", 1, "50").newAmount()).isEqualByComparingTo("5.00");
+        assertThat(service.correct(usage("rate", UsageType.VOICE, "50", UsageUnit.SECONDS, "2026-12-20"), 2, "Wrong day", "asha")
+                .newAmount()).isEqualByComparingTo("10.00");
+        assertThat(service.correct(usage("rate", UsageType.DATA, "50", UsageUnit.MB, "2026-12-20"), 3, "Was data", "asha")
+                .newAmount()).isEqualByComparingTo("1.50");
+
+        service.correct(call("moved", "SUB-2001", "100"), 1, "Wrong subscriber", "asha");
         assertThat(jdbc.queryForList("SELECT finance_profile_id FROM mediated_usage WHERE source_event_id = 'moved' ORDER BY version",
                 Long.class)).containsExactly(11L, 12L);
+    }
+
+    @Test
+    void aPriceEnteredLateIsReportedUntilTheSameContentIsCorrected() {
+        UsageEvent sms = usage("late-price", UsageType.SMS, "100", UsageUnit.COUNT, "2026-12-15");
+        assertThat(pipeline.handle(sms)).isEqualTo(UsageOutcome.POSTED);
+        assertThatThrownBy(() -> service.correct(sms, 1, "Nothing changed", "asha"))
+                .isInstanceOf(RepairRefusedException.class).hasMessageContaining("already has this content and price");
+        assertThat(versions("late-price")).containsExactly("1 POSTED 10.00");
+
+        price(UsageType.SMS, "0.15", "2026-12-15");
+        assertThat(findings(TODAY)).singleElement().satisfies(f -> {
+            assertThat(f.check()).isEqualTo(CheckCode.C2_RATING);
+            assertThat(f.message()).isEqualTo("Charged at 0.100000 but the SMS price for 2026-12-15 is 0.150000");
+            assertThat(f.expected()).isEqualByComparingTo("15.00");
+            assertThat(f.actual()).isEqualByComparingTo("10.00");
+        });
+
+        assertThat(service.correct(sms, 1, "Price entered late", "asha").newAmount()).isEqualByComparingTo("15.00");
+        assertThatThrownBy(() -> service.correct(sms, 2, "Again", "asha")).isInstanceOf(RepairRefusedException.class);
+        assertThat(versions("late-price")).containsExactly("1 REVERSED 10.00", "2 POSTED 15.00");
     }
 
     @Test
@@ -265,7 +296,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
         assertThat(send("free", UsageType.SMS, "0.01", UsageUnit.COUNT)).isEqualTo(UsageOutcome.ZERO_RATED);
         correct("free", 1, "100");
         assertThat(service.correct(new UsageEvent(1, "free", "SW1", "PHOTON_MH", "SUB-1001", UsageType.SMS,
-                new BigDecimal("0.01"), UsageUnit.COUNT, USED_ON), 2, false, "It was free", "asha").status())
+                new BigDecimal("0.01"), UsageUnit.COUNT, USED_ON), 2, "It was free", "asha").status())
                 .isEqualTo(MediationStatus.ZERO_RATED);
         assertThat(versions("free")).containsExactly("1 REVERSED 0.00", "2 REVERSED 10.00", "3 ZERO_RATED 0.00");
         assertThat(unbilled("free")).isEqualByComparingTo("0");
@@ -274,7 +305,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
     @Test
     void nothingChangesWhenTheCorrectionIsRefused() {
         charge("refused", "100");
-        assertThatThrownBy(() -> service.correct(call("refused", "SUB-UNKNOWN", "50"), 1, false, "x", "asha"))
+        assertThatThrownBy(() -> service.correct(call("refused", "SUB-UNKNOWN", "50"), 1, "x", "asha"))
                 .isInstanceOf(InvalidUsageEventException.class);
         jdbc.update("UPDATE posting_periods SET status = 'CLOSED' WHERE fiscal_year = 2027");
         try {
