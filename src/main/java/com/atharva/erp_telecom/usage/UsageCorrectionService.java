@@ -85,9 +85,21 @@ public class UsageCorrectionService {
      *                so a double click or an outdated screen changes nothing
      */
     public CorrectionResult correct(UsageEvent corrected, int version, String reason, String by) {
+        return correct(corrected, version, reason, by, true);
+    }
+
+    /**
+     * Charges the same content again at the price in the table, unless the charge is on an invoice. That is
+     * checked under the lock, so a bill run that gets there first never leads to a credit note nobody asked for.
+     */
+    CorrectionResult reRate(UsageEvent content, int version, String reason, String by) {
+        return correct(content, version, reason, by, false);
+    }
+
+    private CorrectionResult correct(UsageEvent corrected, int version, String reason, String by, boolean invoicedToo) {
         corrected.validate();
         Corrected result = tx.execute(t -> {
-            Reversed reversed = reverse(corrected.sourceSystem(), corrected.eventId(), version, by);
+            Reversed reversed = reverse(corrected.sourceSystem(), corrected.eventId(), version, by, invoicedToo);
             MediatedUsageEntity old = reversed.version();
             String newContent = PayloadHash.of(corrected);
             MediatedUsageEntity next = mediationService.saveNextVersion(old, corrected);
@@ -123,7 +135,7 @@ public class UsageCorrectionService {
     /** Takes the charge back without a new one, for usage that never happened. The source resending it stays a duplicate. */
     public CorrectionResult cancel(String sourceSystem, String eventId, int version, String reason, String by) {
         Reversed reversed = tx.execute(t -> {
-            Reversed r = reverse(sourceSystem, eventId, version, by);
+            Reversed r = reverse(sourceSystem, eventId, version, by, true);
             record(r.version(), null, reason, by);
             return r;
         });
@@ -148,13 +160,14 @@ public class UsageCorrectionService {
      * wait and then find the version REVERSED, and the bill run find it no longer POSTED (or this find it BILLED
      * and issue a credit note).
      */
-    private Reversed reverse(String sourceSystem, String eventId, int version, String by) {
+    private Reversed reverse(String sourceSystem, String eventId, int version, String by, boolean invoicedToo) {
         MediatedUsageEntity row = usage.findVersionForUpdate(sourceSystem, eventId, version)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No version " + version + " of usage " + sourceSystem + ":" + eventId));
         String refusal = switch (row.getStatus()) {
             case POSTED, ZERO_RATED -> null;
-            case BILLED -> row.getBilledInvoiceId() == null ? "is marked billed without an invoice" : null;
+            case BILLED -> !invoicedToo ? "is on an invoice by now"
+                    : row.getBilledInvoiceId() == null ? "is marked billed without an invoice" : null;
             case RATED -> "is not in the ledger yet; retry stuck usage first";
             case REVERSED -> "was already corrected or cancelled";
         };

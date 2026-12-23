@@ -9,6 +9,7 @@ import com.atharva.erp_telecom.usage.UsageType;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 
 /** Lists and adds usage prices. A price is never changed or deleted: a newer entry replaces it (KDD-74). */
 @Slf4j
@@ -26,6 +28,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class UsagePriceService {
 
+    static final int PAGE_SIZE = 500;
     private static final Instant NO_END = Instant.parse("9999-12-31T00:00:00Z");
 
     private final UsageRateRepository prices;
@@ -100,6 +103,36 @@ public class UsagePriceService {
         log.info("{} price {} from {} added to charge plan {} by {}; {} charge(s) have another price",
                 usageType, ratePerUnit, effectiveFrom, chargePlanId, by, affected.total());
         return new AddedPrice(new PriceEntry(price, nextStart == null ? null : nextStart.minusDays(1), false), affected);
+    }
+
+    /**
+     * Visits every charge of a plan and usage type, used on or after a day, whose price differs from the price
+     * table, with the price it should have. Not one transaction: the visitor may correct the charge.
+     */
+    public void forEachOtherPrice(Long chargePlanId, UsageType usageType, LocalDate from,
+                                  BiConsumer<MediatedUsageEntity, BigDecimal> visitor) {
+        for (PriceEntry entry : list(chargePlanId)) {
+            UsageRateEntity price = entry.price();
+            if (price.getUsageType() != usageType || entry.replaced()
+                    || (entry.lastDay() != null && entry.lastDay().isBefore(from))) {
+                continue;
+            }
+            LocalDate firstDay = price.getEffectiveFrom().isAfter(from) ? price.getEffectiveFrom() : from;
+            Instant usedFrom = firstDay.atStartOfDay(ledgerZone).toInstant();
+            Instant usedBefore = entry.lastDay() == null ? NO_END
+                    : entry.lastDay().plusDays(1).atStartOfDay(ledgerZone).toInstant();
+            long lastId = 0;
+            List<MediatedUsageEntity> page;
+            do {
+                // By id, not by page number: corrected charges leave the result, so numbered pages would skip some.
+                page = usage.findOtherPrice(chargePlanId, usageType, price.getRatePerUnit(), usedFrom, usedBefore,
+                        lastId, Limit.of(PAGE_SIZE));
+                for (MediatedUsageEntity charge : page) {
+                    lastId = charge.getId();
+                    visitor.accept(charge, price.getRatePerUnit());
+                }
+            } while (page.size() == PAGE_SIZE);
+        }
     }
 
     private void requirePlan(Long chargePlanId) {

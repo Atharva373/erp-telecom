@@ -110,4 +110,24 @@ public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEnti
     AffectedCharges countOtherPrice(@Param("chargePlanId") Long chargePlanId, @Param("usageType") UsageType usageType,
                                     @Param("ratePerUnit") BigDecimal ratePerUnit, @Param("usedFrom") Instant usedFrom,
                                     @Param("usedBefore") Instant usedBefore);
+
+    /** The charges that countOtherPrice counts, one page by id, continuing after an id. */
+    @Query("""
+        SELECT m
+        FROM MediatedUsageEntity m
+        LEFT JOIN UsageRateEntity used ON used.id = m.usageRateId
+        LEFT JOIN Contract c ON c.contractId = m.contractId
+        WHERE COALESCE(used.chargePlanId, c.chargePlan.chargePlanId) = :chargePlanId
+          AND m.usageType = :usageType
+          AND m.ratePerUnit <> :ratePerUnit
+          AND m.status <> com.atharva.erp_telecom.mediation.MediationStatus.REVERSED
+          AND m.occurredAt >= :usedFrom AND m.occurredAt < :usedBefore
+          AND m.id > :afterId
+        ORDER BY m.id
+    """)
+    List<MediatedUsageEntity> findOtherPrice(@Param("chargePlanId") Long chargePlanId,
+                                             @Param("usageType") UsageType usageType,
+                                             @Param("ratePerUnit") BigDecimal ratePerUnit,
+                                             @Param("usedFrom") Instant usedFrom, @Param("usedBefore") Instant usedBefore,
+                                             @Param("afterId") Long afterId, Limit limit);
 }
