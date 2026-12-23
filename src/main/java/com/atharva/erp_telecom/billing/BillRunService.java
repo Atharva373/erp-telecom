@@ -242,7 +242,7 @@ public class BillRunService {
             item.setUsageType(line.usageType());
             item.setQuantity(line.records());
             item.setUsageQuantity(line.quantity());
-            item.setUnitPrice(line.averageRate());
+            item.setUnitPrice(line.ratePerUnit());
             item.setBaseAmount(line.amount());
             // GST is computed once on the invoice subtotal (KDD-27), not per line.
             item.setTaxAmount(BigDecimal.ZERO);

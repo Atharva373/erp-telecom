@@ -2,6 +2,7 @@
 --   docker exec -i photon-postgres psql -v ON_ERROR_STOP=1 -U photon -d photon_erp < docs/demo/slice5-upgrade.sql
 -- Start the app once first: Hibernate creates usage_rate and adds mediated_usage.usage_rate_id. Usage that
 -- arrives before this script has run is rejected for having no price; replay it afterwards.
+-- Run it again after step 4, before the next bill run.
 -- Safe to run more than once. Each block happens completely or not at all.
 
 -- Step 1: a plan's single price becomes one price per usage type, valid from before any usage, so nothing
@@ -32,3 +33,7 @@ FROM (SELECT u.id AS usage_id, r.id, r.rate_per_unit
                           ORDER BY x.effective_from DESC, x.id DESC LIMIT 1) r
       WHERE u.usage_rate_id IS NULL) price
 WHERE m.id = price.usage_id AND m.rate_per_unit = price.rate_per_unit;
+
+-- Step 4: an invoice line shows the usage price, which can have 6 decimals. The column kept only 2, and
+-- Hibernate never changes the type of an existing column. Stored values stay the same.
+ALTER TABLE invoice_items ALTER COLUMN unit_price TYPE numeric(19,6);

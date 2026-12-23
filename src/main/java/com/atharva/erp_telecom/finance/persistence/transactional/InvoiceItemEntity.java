@@ -48,8 +48,9 @@ public class InvoiceItemEntity {
     @Column(nullable = false)
     private Integer quantity    ;
 
-    @Column(nullable = false)
-    private BigDecimal unitPrice;   // For hardware or one-off products.
+    /** Price per piece on an order line; price per canonical unit on a usage line, which can have 6 decimals. */
+    @Column(nullable = false, precision = 19, scale = 6)
+    private BigDecimal unitPrice;
 
     @Column(nullable = false)
     private BigDecimal baseAmount;

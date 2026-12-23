@@ -4,41 +4,47 @@ import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.usage.UsageType;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * One invoice line per usage type: how many usage records, their total quantity in the canonical
- * unit, and the sum of their rated amounts. Amounts were rounded per record in slice 1, so the
- * line is an exact sum and needs no further rounding.
+ * One invoice line per usage type and price: how many usage records, their total quantity in the
+ * canonical unit, the price, and the sum of their rated amounts. A price change inside a cycle gives two
+ * lines, so the customer can check quantity x price (KDD-78). Amounts were rounded per record when the usage
+ * was rated, so the line is an exact sum; with many records it can differ from quantity x price by that rounding.
  */
-public record UsageInvoiceLine(UsageType usageType, int records, BigDecimal quantity, BigDecimal amount) {
+public record UsageInvoiceLine(UsageType usageType, BigDecimal ratePerUnit, int records, BigDecimal quantity,
+                               BigDecimal amount) {
 
-    /** Lines in VOICE, DATA, SMS order; types with no usage get no line. */
+    /**
+     * Lines in VOICE, DATA, SMS order, and within a type in the order the prices first appear in the usage.
+     * The bill run passes usage by time of use, so the older price comes first. No usage gives no line.
+     */
     public static List<UsageInvoiceLine> group(List<MediatedUsageEntity> usage) {
-        Map<UsageType, UsageInvoiceLine> byType = new EnumMap<>(UsageType.class);
+        Map<Key, UsageInvoiceLine> byPrice = new LinkedHashMap<>();
         for (MediatedUsageEntity row : usage) {
-            byType.merge(row.getUsageType(),
-                    new UsageInvoiceLine(row.getUsageType(), 1, row.getRatedQuantity(), row.getAmount()),
+            byPrice.merge(new Key(row.getUsageType(), row.getRatePerUnit().stripTrailingZeros()),
+                    new UsageInvoiceLine(row.getUsageType(), row.getRatePerUnit(), 1, row.getRatedQuantity(), row.getAmount()),
                     UsageInvoiceLine::plus);
         }
-        return new ArrayList<>(byType.values());
+        List<UsageInvoiceLine> lines = new ArrayList<>(byPrice.values());
+        lines.sort(Comparator.comparing(UsageInvoiceLine::usageType));   // stable: keeps the order of the prices
+        return lines;
     }
 
     public static BigDecimal subtotal(List<UsageInvoiceLine> lines) {
         return lines.stream().map(UsageInvoiceLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    /** Average price per canonical unit, for display; the amount is the sum of rated records. */
-    public BigDecimal averageRate() {
-        return quantity.signum() == 0 ? BigDecimal.ZERO : amount.divide(quantity, 6, RoundingMode.HALF_UP);
+    private UsageInvoiceLine plus(UsageInvoiceLine other) {
+        return new UsageInvoiceLine(usageType, ratePerUnit, records + other.records,
+                quantity.add(other.quantity), amount.add(other.amount));
     }
 
-    private UsageInvoiceLine plus(UsageInvoiceLine other) {
-        return new UsageInvoiceLine(usageType, records + other.records,
-                quantity.add(other.quantity), amount.add(other.amount));
+    /** BigDecimal equality looks at the scale too, so the price is stored here without trailing zeros. */
+    private record Key(UsageType usageType, BigDecimal ratePerUnit) {
     }
 }

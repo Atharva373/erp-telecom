@@ -104,7 +104,7 @@ public class DevBillingController {
             line.put("usageType", l.getUsageType());
             line.put("records", l.getQuantity());
             line.put("quantity", l.getUsageQuantity());
-            line.put("averageRate", l.getUnitPrice());
+            line.put("ratePerUnit", l.getUnitPrice());
             line.put("amount", l.getBaseAmount());
             return line;
         }).toList());
