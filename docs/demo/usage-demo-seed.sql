@@ -2,6 +2,8 @@
 -- posting rules, GST rate, Dec 2026 and Jan 2027 periods).
 -- Run once against the compose Postgres after the app has started once (it creates the tables):
 --   docker exec -i photon-postgres psql -U photon -d photon_erp < docs/demo/usage-demo-seed.sql
+-- Then run docs/demo/slice6-upgrade.sql the same way and restart the app: these rows have fixed ids, and the
+-- id counters must move past them before the API can add customers, orders and so on.
 -- Safe to re-run: existing rows with the same primary key are left alone.
 
 

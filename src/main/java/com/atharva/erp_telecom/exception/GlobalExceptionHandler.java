@@ -65,6 +65,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST,e.getMessage());
     }
 
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<Object> handleInvalidRequest(InvalidRequestException e){
+        return buildResponse(HttpStatus.BAD_REQUEST,e.getMessage());
+    }
+
     @ExceptionHandler(RepairRefusedException.class)
     public ResponseEntity<Object> handleRepairRefused(RepairRefusedException e){
         return buildResponse(HttpStatus.CONFLICT,e.getMessage());
