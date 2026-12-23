@@ -46,8 +46,7 @@ public class ChargePlan {
                                             // For Prepaid: This is the amount paid for the subscription.
     private BigDecimal oneOffCharge;            // OneOff charges are applied for certain products where there is a
                                             // product/service for which the subscriber will pay for only once e.g. A modem for internet usage.
-    @Column(precision = 19, scale = 6)
-    private BigDecimal ratePerUnit;             // Price per canonical unit (second / MB / SMS) for usage.
+                                            // Usage prices have start dates and live in usage_rate.
 
     private boolean isDefault = false;
 

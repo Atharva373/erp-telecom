@@ -5,6 +5,8 @@ import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
 import com.atharva.erp_telecom.invoicing.persistence.masterdata.ChargePlan;
 import com.atharva.erp_telecom.rating.RatedUsage;
 import com.atharva.erp_telecom.rating.RatingService;
+import com.atharva.erp_telecom.rating.UsageRateEntity;
+import com.atharva.erp_telecom.rating.UsageRateRepository;
 import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
 import com.atharva.erp_telecom.salesorder.persistence.repository.ContractRepository;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
@@ -32,6 +34,7 @@ public class MediationService {
     private final MediatedUsageRepository repository;
     private final UsageConflictRepository conflicts;
     private final ContractRepository contractRepository;
+    private final UsageRateRepository usageRates;
     private final RatingService ratingService;
     private final ZoneId ledgerZone;
 
@@ -52,14 +55,14 @@ public class MediationService {
     /**
      * The next version of a usage record, with corrected content. It keeps the original rate as long as the
      * usage stays on the same contract, because a wrong quantity is no reason to reprice; reRate asks for
-     * the plan's rate of today (KDD-54).
+     * the price table's rate on the usage date (KDD-54).
      */
     @Transactional
     public MediatedUsageEntity saveNextVersion(MediatedUsageEntity previous, UsageEvent corrected, boolean reRate) {
         return rateAndSave(corrected, previous.getVersion() + 1, reRate ? null : previous);
     }
 
-    /** keepRateOf: use this row's rate when the usage is on the same contract. NULL for the plan's rate. */
+    /** keepRateOf: use this row's rate when the usage is on the same contract. NULL for the price table's rate on the usage date. */
     private MediatedUsageEntity rateAndSave(UsageEvent event, int version, MediatedUsageEntity keepRateOf) {
         LocalDate usageDate = LocalDate.ofInstant(event.occurredAt(), ledgerZone);
 
@@ -89,8 +92,19 @@ public class MediationService {
                     + " differs from billing account currency " + billingAccount.getCurrencyCode());
         }
 
-        BigDecimal rate = keepRateOf != null && keepRateOf.getContractId().equals(contract.getContractId())
-                ? keepRateOf.getRatePerUnit() : plan.getRatePerUnit();
+        BigDecimal rate;
+        Long usageRateId;
+        if (keepRateOf != null && keepRateOf.getContractId().equals(contract.getContractId())) {
+            rate = keepRateOf.getRatePerUnit();
+            usageRateId = keepRateOf.getUsageRateId();
+        } else {
+            // The price on the day of use, however late the event arrives or is replayed.
+            UsageRateEntity price = usageRates.findPriceOn(plan.getChargePlanId(), event.usageType(), usageDate)
+                    .orElseThrow(() -> new InvalidUsageEventException("No " + event.usageType()
+                            + " price on charge plan " + plan.getChargePlanId() + " for " + usageDate));
+            rate = price.getRatePerUnit();
+            usageRateId = price.getId();
+        }
         RatedUsage rated = ratingService.rate(event.usageType(), event.quantity(), event.unit(), rate);
 
         MediatedUsageEntity row = new MediatedUsageEntity();
@@ -108,6 +122,7 @@ public class MediationService {
         row.setRatedQuantity(rated.ratedQuantity());
         row.setOccurredAt(event.occurredAt());
         row.setRatePerUnit(rated.ratePerUnit());
+        row.setUsageRateId(usageRateId);
         row.setAmount(rated.amount());
         row.setCurrencyCode(plan.getCurrency());
         row.setStatus(rated.amount().signum() == 0 ? MediationStatus.ZERO_RATED : MediationStatus.RATED);

@@ -18,8 +18,12 @@ INSERT INTO finance_profile (finance_profile_id, business_entity_id, profile_typ
 VALUES (11, 1, 'AR', 'AR-IND-INR-001', 1, 'INR', 15, false, true, 'PHOTON_MH', 1, NOW(), NOW()) ON CONFLICT DO NOTHING;
 INSERT INTO product (product_id, product_code, product_name, product_category, active, bundle, created_on, updated_on)
 VALUES (1, 'POSTPAID_499', 'Postpaid 499', 'MOBILE', true, false, NOW(), NOW()) ON CONFLICT DO NOTHING;
-INSERT INTO charge_plan (charge_plan_id, product_id, plan_type, rate_per_unit, is_default, billing_cycle, currency, created_on, updated_on)
-VALUES (1, 1, 'POSTPAID', 0.100000, true, 'MONTHLY', 'INR', NOW(), NOW()) ON CONFLICT DO NOTHING;
+INSERT INTO charge_plan (charge_plan_id, product_id, plan_type, is_default, billing_cycle, currency, created_on, updated_on)
+VALUES (1, 1, 'POSTPAID', true, 'MONTHLY', 'INR', NOW(), NOW()) ON CONFLICT DO NOTHING;
+-- No fixed ids here: the app adds prices too, and would run into them.
+INSERT INTO usage_rate (charge_plan_id, usage_type, rate_per_unit, effective_from, reason, created_by, created_on)
+SELECT 1, t, 0.10, '2000-01-01', 'Demo price', 'seed', NOW() FROM unnest(ARRAY['VOICE', 'DATA', 'SMS']) t
+WHERE NOT EXISTS (SELECT 1 FROM usage_rate r WHERE r.charge_plan_id = 1 AND r.usage_type = t);
 INSERT INTO orders (order_id, order_number, business_entity_id, status, order_type, total_amount, created_on, updated_on)
 VALUES (1, 'ORD-1', 1, 'PAID', 'POSTPAID', 0, NOW(), NOW()) ON CONFLICT DO NOTHING;
 INSERT INTO order_items (order_item_id, order_line_item_number, order_id, product_id, quantity, price, unit_price, charge_plan_type, created_on, updated_on)

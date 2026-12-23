@@ -12,7 +12,6 @@ public class ChargePlanResponse {
     private String planType;     // PREPAID or POSTPAID
     private BigDecimal recurringCharge;
     private BigDecimal oneOffCharge;
-    private BigDecimal ratePerUnit;
     private Integer validityDays;
     private String currency;
 

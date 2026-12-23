@@ -93,6 +93,9 @@ public class MediatedUsageEntity {
     @Column(nullable = false, precision = 19, scale = 6)
     private BigDecimal ratePerUnit;
 
+    /** The price entry ratePerUnit came from. NULL only on usage older than the price table that matched no price. */
+    private Long usageRateId;
+
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 

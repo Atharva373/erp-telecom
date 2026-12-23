@@ -242,7 +242,10 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
     void theOriginalRateStaysUnlessAskedOrTheContractChanges() {
         charge("rate", "100");
         charge("moved", "100");
-        jdbc.update("UPDATE charge_plan SET rate_per_unit = 0.2 WHERE charge_plan_id = 1");
+        jdbc.update("""
+                INSERT INTO usage_rate (charge_plan_id, usage_type, rate_per_unit, effective_from, reason, created_by, created_on)
+                VALUES (1, 'VOICE', 0.2, '2000-01-01', 'Replaces 0.10', 'rate-test', NOW())
+                """);
         try {
             assertThat(correct("rate", 1, "50").newAmount()).isEqualByComparingTo("5.00");
             assertThat(service.correct(call("rate", "SUB-1001", "50"), 2, true, "Price agreed", "asha").newAmount())
@@ -251,7 +254,7 @@ class UsageCorrectionIntegrationTest extends ReconciliationTestBase {
             assertThat(service.correct(call("moved", "SUB-2001", "100"), 1, false, "Wrong subscriber", "asha").newAmount())
                     .isEqualByComparingTo("20.00");
         } finally {
-            jdbc.update("UPDATE charge_plan SET rate_per_unit = 0.1 WHERE charge_plan_id = 1");
+            jdbc.update("DELETE FROM usage_rate WHERE created_by = 'rate-test'");
         }
         assertThat(jdbc.queryForList("SELECT finance_profile_id FROM mediated_usage WHERE source_event_id = 'moved' ORDER BY version",
                 Long.class)).containsExactly(11L, 12L);

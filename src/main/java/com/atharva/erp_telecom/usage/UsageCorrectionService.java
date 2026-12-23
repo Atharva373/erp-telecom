@@ -82,7 +82,7 @@ public class UsageCorrectionService {
      *
      * @param version the version the person looked at. If it was corrected meanwhile the request is refused,
      *                so a double click or an outdated screen changes nothing
-     * @param reRate  use the plan's rate of today instead of the original rate
+     * @param reRate  use the price table's rate on the usage date instead of the original rate
      */
     public CorrectionResult correct(UsageEvent corrected, int version, boolean reRate, String reason, String by) {
         corrected.validate();

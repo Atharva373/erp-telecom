@@ -90,7 +90,6 @@ public class EntityDtoMappers {
         chargePlanResponse.setPlanType(chargePlan.getPlanType().toString());
         chargePlanResponse.setRecurringCharge(chargePlan.getRecurringCharge());
         chargePlanResponse.setOneOffCharge(chargePlan.getOneOffCharge());
-        chargePlanResponse.setRatePerUnit(chargePlan.getRatePerUnit());
         chargePlanResponse.setValidityDays(chargePlan.getValidityDays());
         chargePlanResponse.setCurrency(chargePlan.getCurrency());
         return chargePlanResponse;
