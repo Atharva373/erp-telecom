@@ -66,14 +66,14 @@ public class FinanceProfile {
     @Column(length = 50)
     private String companyCode;
 
-    /** Day of month the bill cycle closes (1-28). Used by slice 3. */
+    /** Day of the month a bill cycle starts (1 to 31), see BillCycle. */
     private Integer billCycleDay;
 
-    /** Customer GSTIN; null for consumers. Used by slice 3. */
+    /** Customer GSTIN; null for consumers. */
     @Column(length = 15)
     private String gstin;
 
-    /** GST state code of the place of supply; decides CGST+SGST vs IGST in slice 3. */
+    /** GST state code of the place of supply; decides CGST+SGST vs IGST. */
     @Column(length = 2)
     private String placeOfSupplyStateCode;
 

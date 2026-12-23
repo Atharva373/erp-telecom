@@ -1,6 +1,7 @@
 package com.atharva.erp_telecom.billing;
 
 import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
+import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -17,4 +18,7 @@ public interface BillingAccountRepository extends JpaRepository<FinanceProfile, 
         ORDER BY fp.financeProfileId
     """)
     List<FinanceProfile> findActiveBillingAccounts();
+
+    List<FinanceProfile> findByBusinessEntityBusinessEntityIdAndProfileTypeOrderByFinanceProfileId(
+            Long businessEntityId, FinanceProfileType profileType);
 }

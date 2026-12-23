@@ -80,6 +80,8 @@ VALUES (3, 2, 3, 'DEBIT', 10, '#AMOUNT + #TAX_AMOUNT', NOW()),
 -- The billing account needs a place of supply to pick CGST+SGST vs IGST (27 = Maharashtra, same as PHOTON_MH).
 UPDATE finance_profile SET place_of_supply_state_code = '27'
 WHERE finance_profile_id = 11 AND place_of_supply_state_code IS NULL;
+-- Its receivables account is 1100 (id 3). The row above is inserted before that account exists.
+UPDATE finance_profile SET control_account_id = 3 WHERE finance_profile_id = 11 AND control_account_id = 1;
 
 -- Slice 4: the credit note rule is the invoice rule with the sides swapped.
 INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)

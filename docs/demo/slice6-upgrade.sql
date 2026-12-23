@@ -38,3 +38,10 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+
+-- Step 2: the demo billing account pointed at 1150 Unbilled Receivables. A billing account's receivables are 1100.
+-- Nothing reads this column yet, so no amount changes.
+UPDATE finance_profile SET control_account_id = (SELECT id FROM chart_of_accounts WHERE account_code = '1100')
+WHERE profile_type = 'AR'
+  AND control_account_id = (SELECT id FROM chart_of_accounts WHERE account_code = '1150')
+  AND EXISTS (SELECT 1 FROM chart_of_accounts WHERE account_code = '1100');
