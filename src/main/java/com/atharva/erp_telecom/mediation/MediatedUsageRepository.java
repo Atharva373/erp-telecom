@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.mediation;
 
+import com.atharva.erp_telecom.usage.UsageType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -87,4 +89,25 @@ public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEnti
     @Modifying
     @Query("UPDATE MediatedUsageEntity m SET m.payloadMismatchCount = m.payloadMismatchCount + 1 WHERE m.id = :id")
     int incrementPayloadMismatch(@Param("id") Long id);
+
+    /**
+     * Charges in a period of use that have another price than the given one. The plan is found as in check C2:
+     * from the price the charge was made with, or from the contract on usage older than the price table.
+     */
+    @Query("""
+        SELECT new com.atharva.erp_telecom.mediation.AffectedCharges(
+            COUNT(m),
+            COUNT(CASE WHEN m.status = com.atharva.erp_telecom.mediation.MediationStatus.BILLED THEN 1 END))
+        FROM MediatedUsageEntity m
+        LEFT JOIN UsageRateEntity used ON used.id = m.usageRateId
+        LEFT JOIN Contract c ON c.contractId = m.contractId
+        WHERE COALESCE(used.chargePlanId, c.chargePlan.chargePlanId) = :chargePlanId
+          AND m.usageType = :usageType
+          AND m.ratePerUnit <> :ratePerUnit
+          AND m.status <> com.atharva.erp_telecom.mediation.MediationStatus.REVERSED
+          AND m.occurredAt >= :usedFrom AND m.occurredAt < :usedBefore
+    """)
+    AffectedCharges countOtherPrice(@Param("chargePlanId") Long chargePlanId, @Param("usageType") UsageType usageType,
+                                    @Param("ratePerUnit") BigDecimal ratePerUnit, @Param("usedFrom") Instant usedFrom,
+                                    @Param("usedBefore") Instant usedBefore);
 }
