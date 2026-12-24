@@ -45,3 +45,6 @@ UPDATE finance_profile SET control_account_id = (SELECT id FROM chart_of_account
 WHERE profile_type = 'AR'
   AND control_account_id = (SELECT id FROM chart_of_accounts WHERE account_code = '1150')
   AND EXISTS (SELECT 1 FROM chart_of_accounts WHERE account_code = '1100');
+
+-- Step 5: orders can now be ACTIVATED. The CHECK that Hibernate wrote for the old status values would refuse it.
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;

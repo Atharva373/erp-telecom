@@ -21,6 +21,6 @@ public record CustomerRequest(
         @Size(max = 255) String addressLine2,
         String stateCode) {
 
-    static final String PHONE = "[1-9][0-9]{9,14}";
-    static final String PHONE_MESSAGE = "must be 10 to 15 digits without +, spaces or a leading 0";
+    public static final String PHONE = "[1-9][0-9]{9,14}";
+    public static final String PHONE_MESSAGE = "must be 10 to 15 digits without +, spaces or a leading 0";
 }
