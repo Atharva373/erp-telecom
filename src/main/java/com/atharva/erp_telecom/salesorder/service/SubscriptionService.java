@@ -4,7 +4,9 @@ import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.OrderNotFoundException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
+import com.atharva.erp_telecom.mediation.MediatedUsageRepository;
 import com.atharva.erp_telecom.salesorder.dto.ActivationRequest;
+import com.atharva.erp_telecom.salesorder.dto.TerminationRequest;
 import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
 import com.atharva.erp_telecom.salesorder.enums.OrderStatus;
 import com.atharva.erp_telecom.salesorder.persistence.repository.ContractRepository;
@@ -38,6 +40,7 @@ public class SubscriptionService {
     private final OrderRepository orders;
     private final ContractRepository contracts;
     private final OrderNumberGenerator numbers;
+    private final MediatedUsageRepository usage;
     private final Clock ledgerClock;
 
     /**
@@ -78,10 +81,48 @@ public class SubscriptionService {
         return subscriptions;
     }
 
+    /**
+     * Ends the service. Usage up to and including the end date can still arrive, be charged and be corrected.
+     * The row is locked first, and charging usage takes a shared lock on it, so no usage from after the end date
+     * can be charged while this checks that there is none. Sending the same end date again changes nothing.
+     */
+    @Transactional
+    public Contract terminate(Long id, TerminationRequest request, String by) {
+        Contract subscription = contracts.findByIdForUpdate(id).orElseThrow(() -> notFound(id));
+        LocalDate end = request.endDate();
+        if (subscription.getContractStatus() == ContractStatus.TERMINATED && end.equals(subscription.getContractEndDate())) {
+            return subscription;
+        }
+        if (subscription.getContractStatus() != ContractStatus.ACTIVE) {
+            throw new ConflictException("Subscription " + subscription.getContractNumber() + " is "
+                    + subscription.getContractStatus() + ", and only an ACTIVE subscription can be terminated");
+        }
+        LocalDate start = subscription.getContractStartDate();
+        LocalDate today = LocalDate.now(ledgerClock);
+        if (end.isBefore(start) || end.isAfter(today)) {
+            throw new InvalidRequestException("endDate " + end + " must be from the start date " + start
+                    + " to today, " + today);
+        }
+        long chargedAfter = usage.countCharged(id, end.plusDays(1).atStartOfDay(ledgerClock.getZone()).toInstant());
+        if (chargedAfter > 0) {
+            throw new ConflictException(chargedAfter + " usage records after " + end + " are already charged to "
+                    + subscription.getContractNumber() + ". Choose a later end date or cancel those charges first");
+        }
+        subscription.setContractStatus(ContractStatus.TERMINATED);
+        subscription.setContractEndDate(end);
+        subscription.setDeactivationReason(request.reason());
+        subscription.setUpdatedBy(by);
+        return subscription;
+    }
+
     @Transactional(readOnly = true)
     public Contract get(Long id) {
         return contracts.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Subscription " + id + " not found"));
+                .orElseThrow(() -> notFound(id));
+    }
+
+    private static ResourceNotFoundException notFound(Long id) {
+        return new ResourceNotFoundException("Subscription " + id + " not found");
     }
 
     /** Newest first. A filter that is null is not used. */

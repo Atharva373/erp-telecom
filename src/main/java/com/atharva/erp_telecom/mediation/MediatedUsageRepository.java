@@ -86,6 +86,15 @@ public interface MediatedUsageRepository extends JpaRepository<MediatedUsageEnti
     """)
     int markBilled(@Param("ids") List<Long> ids, @Param("invoiceId") Long invoiceId);
 
+    /** Usage of a subscription from a moment on that has a charge: not taken back and not free. */
+    @Query("""
+        SELECT COUNT(m) FROM MediatedUsageEntity m
+        WHERE m.contractId = :contractId AND m.occurredAt >= :usedFrom
+          AND m.status NOT IN (com.atharva.erp_telecom.mediation.MediationStatus.REVERSED,
+                               com.atharva.erp_telecom.mediation.MediationStatus.ZERO_RATED)
+    """)
+    long countCharged(Long contractId, Instant usedFrom);
+
     @Modifying
     @Query("UPDATE MediatedUsageEntity m SET m.payloadMismatchCount = m.payloadMismatchCount + 1 WHERE m.id = :id")
     int incrementPayloadMismatch(@Param("id") Long id);

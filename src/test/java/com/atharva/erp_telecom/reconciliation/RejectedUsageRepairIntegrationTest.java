@@ -100,7 +100,7 @@ class RejectedUsageRepairIntegrationTest extends ReconciliationTestBase {
         assertThat(tooEarly.open()).isTrue();
         assertThat(tooEarly.messages()).singleElement().satisfies(m -> {
             assertThat(m.accepted()).isFalse();
-            assertThat(m.result()).startsWith("InvalidUsageEventException: No ACTIVE contract for subscriberId=SUB-NEW");
+            assertThat(m.result()).startsWith("InvalidUsageEventException: No subscription in service for subscriberId=SUB-NEW");
         });
         assertThat(findings(CheckCode.C1_REJECTED_USAGE)).singleElement()
                 .satisfies(f -> assertThat(f.message()).contains("SUB-NEW").doesNotContain("first reason"));

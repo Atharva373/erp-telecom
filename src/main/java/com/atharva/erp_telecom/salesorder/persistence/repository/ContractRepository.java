@@ -3,9 +3,11 @@ package com.atharva.erp_telecom.salesorder.persistence.repository;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
 import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,6 +23,11 @@ public interface ContractRepository extends JpaRepository<Contract,Long> {
     List<Contract> findByContractStatus(ContractStatus contractStatus);
     List<Contract> findBySubscriberIdIn(Collection<String> subscriberIds);
 
+    /** Locks the row until commit: a second change of this subscription waits, and so does charging its usage. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Contract c WHERE c.contractId = :id")
+    Optional<Contract> findByIdForUpdate(Long id);
+
     List<Contract> findByOrderItemOrderOrderIdOrderByContractId(Long orderId);
 
     @Query("""
@@ -31,17 +38,23 @@ public interface ContractRepository extends JpaRepository<Contract,Long> {
     """)
     Page<Contract> search(Long customerId, Long billingAccountId, String subscriberId, Pageable page);
 
-    /** The subscription a usage event belongs to, with billing account and charge plan loaded. */
+    /**
+     * The subscription that a usage event belongs to. The day of use decides, not today's status: usage from
+     * before the end of a TERMINATED subscription is still charged (KDD-82). The shared lock makes a termination
+     * wait until this usage is saved, and the other way round. Usage events do not wait for each other.
+     *
+     * No JOIN FETCH here: Hibernate would then read first and lock in a second statement, and go on with dates it
+     * read before the termination.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("""
         SELECT c FROM Contract c
-        LEFT JOIN FETCH c.financeProfile
-        LEFT JOIN FETCH c.chargePlan
         WHERE c.subscriberId = :subscriberId
-          AND c.contractStatus = :status
+          AND c.contractStatus IN (com.atharva.erp_telecom.salesorder.enums.ContractStatus.ACTIVE,
+                                   com.atharva.erp_telecom.salesorder.enums.ContractStatus.TERMINATED)
           AND c.contractStartDate <= :usageDate
           AND (c.contractEndDate IS NULL OR c.contractEndDate >= :usageDate)
     """)
-    Optional<Contract> findActiveBySubscriberOn(@Param("subscriberId") String subscriberId,
-                                                @Param("status") ContractStatus status,
-                                                @Param("usageDate") LocalDate usageDate);
+    Optional<Contract> findBySubscriberOn(@Param("subscriberId") String subscriberId,
+                                          @Param("usageDate") LocalDate usageDate);
 }

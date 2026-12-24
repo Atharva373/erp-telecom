@@ -2,6 +2,7 @@ package com.atharva.erp_telecom.salesorder.api;
 
 import com.atharva.erp_telecom.salesorder.dto.ActivationRequest;
 import com.atharva.erp_telecom.salesorder.dto.SubscriptionResponse;
+import com.atharva.erp_telecom.salesorder.dto.TerminationRequest;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
 import com.atharva.erp_telecom.salesorder.service.SubscriptionService;
 import jakarta.validation.Valid;
@@ -50,5 +51,11 @@ public class SubscriptionController {
     @GetMapping("/subscriptions/{id}")
     public SubscriptionResponse get(@PathVariable Long id) {
         return SubscriptionResponse.of(service.get(id));
+    }
+
+    @PostMapping("/subscriptions/{id}/terminate")
+    public SubscriptionResponse terminate(@PathVariable Long id, @Valid @RequestBody TerminationRequest request,
+                                          Authentication user) {
+        return SubscriptionResponse.of(service.terminate(id, request, user.getName()));
     }
 }

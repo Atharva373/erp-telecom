@@ -7,7 +7,6 @@ import com.atharva.erp_telecom.rating.RatedUsage;
 import com.atharva.erp_telecom.rating.RatingService;
 import com.atharva.erp_telecom.rating.UsageRateEntity;
 import com.atharva.erp_telecom.rating.UsageRateRepository;
-import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
 import com.atharva.erp_telecom.salesorder.persistence.repository.ContractRepository;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
 import com.atharva.erp_telecom.usage.InvalidUsageEventException;
@@ -64,9 +63,9 @@ public class MediationService {
         LocalDate usageDate = LocalDate.ofInstant(event.occurredAt(), ledgerZone);
 
         Contract contract = contractRepository
-                .findActiveBySubscriberOn(event.subscriberId(), ContractStatus.ACTIVE, usageDate)
+                .findBySubscriberOn(event.subscriberId(), usageDate)
                 .orElseThrow(() -> new InvalidUsageEventException(
-                        "No ACTIVE contract for subscriberId=" + event.subscriberId() + " on " + usageDate));
+                        "No subscription in service for subscriberId=" + event.subscriberId() + " on " + usageDate));
 
         FinanceProfile billingAccount = contract.getFinanceProfile();
         if (billingAccount == null || billingAccount.getProfileType() != FinanceProfileType.AR

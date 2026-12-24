@@ -74,7 +74,7 @@ class RejectedUsageIntegrationTest {
         assertThat(row.get("original_offset")).isEqualTo(offset);
         assertThat(row.get("payload").toString()).isEqualTo(unknownSubscriber("rej-1"));
         assertThat(row.get("reason").toString())
-                .startsWith("InvalidUsageEventException: No ACTIVE contract for subscriberId=SUB-UNKNOWN");
+                .startsWith("InvalidUsageEventException: No subscription in service for subscriberId=SUB-UNKNOWN");
     }
 
     @Test
