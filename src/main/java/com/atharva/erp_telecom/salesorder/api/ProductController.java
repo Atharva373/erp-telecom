@@ -1,19 +1,17 @@
 package com.atharva.erp_telecom.salesorder.api;
 
+import com.atharva.erp_telecom.salesorder.dto.ProductRequest;
 import com.atharva.erp_telecom.salesorder.dto.ProductResponse;
 import com.atharva.erp_telecom.salesorder.dto.ProductUpdateRequest;
-import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
-import com.atharva.erp_telecom.exception.custom_exceptions.ProductNotFoundException;
 import com.atharva.erp_telecom.salesorder.service.ProductService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 
 
 @RestController
@@ -43,46 +41,35 @@ public class ProductController {
                 permitAll() → no restrictions.
 
      */
-    @PostMapping("/create")
+    @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ProductResponse> createProduct(@RequestBody Product productRequest){
-        ProductResponse savedProduct = productService.createProduct(productRequest);
-        return new ResponseEntity<>(savedProduct, HttpStatus.CREATED);
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductResponse createProduct(@Valid @RequestBody ProductRequest request){
+        return productService.createProduct(request);
     }
 
     // NOTE: According to BEST practices for filtering and fetching entities using a unique value such as a Primary Key like ID,
     // always use the Path Variables like /products/{productId}. While when filtering based on some non-unique params, use query params like
     // /products?productCode = 'SMS'
     @GetMapping
-    @PreAuthorize("hasAnyRole('USER','ADMIN')")
-    public ResponseEntity<List<ProductResponse>> getAllProducts(){
-        Optional<List<ProductResponse>> fetchedProducts = productService.getAllProducts();
-        return new ResponseEntity<>(fetchedProducts.get(),HttpStatus.OK);
+    @PreAuthorize("hasAnyRole('USER','AGENT','ADMIN')")
+    public List<ProductResponse> getAllProducts(){
+        return productService.getAllProducts();
     }
 
     // NOTE: The name of the Path variable and the method parameter should be same unless explicitly specified.
     // e.g. If we have a path variable {id}, if the value in @PathVariable("id") is not specified, then the
     // variable name should always be same as the Path variable name, i.e. Long id
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('USER','ADMIN')")
-    public ResponseEntity<ProductResponse> getProductById(@PathVariable("id") Long productId){
-        ProductResponse fetchedProduct = productService.getProductById(productId)
-                .orElseThrow(()->new ProductNotFoundException("Product Not found for Id: "+productId));
-        return ResponseEntity.ok(fetchedProduct);
+    @PreAuthorize("hasAnyRole('USER','AGENT','ADMIN')")
+    public ProductResponse getProductById(@PathVariable("id") Long productId){
+        return productService.getProductById(productId);
     }
 
-    @PatchMapping("/{id}")        // Can be replaced with PatchMapping for partial updates for an entity. PUT usually expects an entire payload.
+    // There is no DELETE: orders and subscriptions refer to products. Set active = false instead.
+    @PatchMapping("/{id}")        // PATCH for partial updates of an entity. PUT usually expects an entire payload.
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ProductResponse> updateProduct(@PathVariable("id") Long productId, @RequestBody ProductUpdateRequest newProduct){
-        ProductResponse updatedProduct = productService.updateProduct(productId,newProduct);
-        return new ResponseEntity<>(updatedProduct,HttpStatus.OK);
+    public ProductResponse updateProduct(@PathVariable("id") Long productId, @Valid @RequestBody ProductUpdateRequest request){
+        return productService.updateProduct(productId, request);
     }
-
-    @DeleteMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<String> deleteProduct(@PathVariable Long productId){
-        productService.deleteProduct(productId);
-        return ResponseEntity.noContent().build();
-    }
-
 }

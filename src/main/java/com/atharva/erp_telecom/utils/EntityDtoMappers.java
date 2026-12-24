@@ -1,7 +1,6 @@
 package com.atharva.erp_telecom.utils;
 
 import com.atharva.erp_telecom.accounting.dto.*;
-import com.atharva.erp_telecom.invoicing.dto.ChargePlanResponse;
 import com.atharva.erp_telecom.crm.dto.BusinessEntityInfoResponse;
 import com.atharva.erp_telecom.finance.dto.CompanyRequest;
 import com.atharva.erp_telecom.finance.dto.CompanyResponse;
@@ -13,14 +12,12 @@ import com.atharva.erp_telecom.salesorder.dto.ProductResponse;
 import com.atharva.erp_telecom.accounting.persistence.config.ChartOfAccountEntity;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingRuleEntity;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingRuleLineEntity;
-import com.atharva.erp_telecom.invoicing.persistence.masterdata.ChargePlan;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEntity;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.OrderItem;
-import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.accounting.persistence.repository.ChartOfAccountRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
@@ -61,39 +58,11 @@ public class EntityDtoMappers {
         OrderItemResponse orderItemResponse = new OrderItemResponse();
         orderItemResponse.setOrderItemId(orderItem.getOrderItemId());
         orderItemResponse.setOrderLineItemNumber(orderItem.getOrderLineItemNumber());
-        orderItemResponse.setProduct(EntityDtoMappers.mapProductToProductResponse(orderItem.getProduct()));
+        orderItemResponse.setProduct(ProductResponse.of(orderItem.getProduct()));
         orderItemResponse.setQuantity(orderItem.getQuantity());
         orderItemResponse.setPrice(orderItem.getPrice());
         orderItemResponse.setUnitPrice(orderItem.getUnitPrice());
         return orderItemResponse;
-    }
-
-    public static ProductResponse mapProductToProductResponse(Product product){
-        if (product == null) return null;
-        ProductResponse productResponse = new ProductResponse();
-        productResponse.setProductId(product.getProductId());
-        productResponse.setProductCode(product.getProductCode());
-        productResponse.setProductName(product.getProductName());
-        productResponse.setProductDescription(product.getProductDescription());
-        productResponse.setProductCategory(product.getProductCategory());
-        ChargePlan defaultPlan = GenericUtils.getDefaultChargePlan(product);
-        productResponse.setChargePlan(
-                EntityDtoMappers.mapChargePlanToChargePlanResponse(defaultPlan)
-        );
-        return productResponse;
-    }
-
-    public static ChargePlanResponse mapChargePlanToChargePlanResponse(ChargePlan chargePlan){
-        if (chargePlan == null) return null;
-        ChargePlanResponse chargePlanResponse = new ChargePlanResponse();
-        chargePlanResponse.setChargePlanId(chargePlan.getChargePlanId());
-        chargePlanResponse.setPlanType(chargePlan.getPlanType().toString());
-        chargePlanResponse.setRecurringCharge(chargePlan.getRecurringCharge());
-        chargePlanResponse.setOneOffCharge(chargePlan.getOneOffCharge());
-        chargePlanResponse.setValidityDays(chargePlan.getValidityDays());
-        chargePlanResponse.setCurrency(chargePlan.getCurrency());
-        return chargePlanResponse;
-
     }
 
     public static BusinessEntityInfoResponse mapCustomerToCustomerInfoResponse(BusinessEntity customer){
