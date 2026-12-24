@@ -1,6 +1,7 @@
 package com.atharva.erp_telecom.salesorder.persistence.transactional;
 
 import com.atharva.erp_telecom.salesorder.enums.PlanType;
+import com.atharva.erp_telecom.invoicing.persistence.masterdata.ChargePlan;
 import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
@@ -32,6 +33,12 @@ public class OrderItem {
     @JoinColumn(name = "product_id")
     private Product product;
 
+    /** The plan that was sold. NULL only on orders from before slice 6. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "charge_plan_id")
+    private ChargePlan chargePlan;
+
+    /** Always 1 since slice 6: one line is one connection (KDD-80). */
     @Column(nullable = false)
     private Integer quantity = 1;
 
@@ -103,6 +110,14 @@ public class OrderItem {
 
     public void setProduct(Product product) {
         this.product = product;
+    }
+
+    public ChargePlan getChargePlan() {
+        return chargePlan;
+    }
+
+    public void setChargePlan(ChargePlan chargePlan) {
+        this.chargePlan = chargePlan;
     }
 
     public Integer getQuantity() {

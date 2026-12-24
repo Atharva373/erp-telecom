@@ -1,130 +1,20 @@
 package com.atharva.erp_telecom.utils;
 
 import com.atharva.erp_telecom.accounting.dto.*;
-import com.atharva.erp_telecom.crm.dto.BusinessEntityInfoResponse;
 import com.atharva.erp_telecom.finance.dto.CompanyRequest;
 import com.atharva.erp_telecom.finance.dto.CompanyResponse;
-import com.atharva.erp_telecom.finance.dto.InvoiceItemResponse;
-import com.atharva.erp_telecom.finance.dto.InvoiceResponse;
-import com.atharva.erp_telecom.salesorder.dto.OrderItemResponse;
-import com.atharva.erp_telecom.salesorder.dto.OrderResponse;
-import com.atharva.erp_telecom.salesorder.dto.ProductResponse;
 import com.atharva.erp_telecom.accounting.persistence.config.ChartOfAccountEntity;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingRuleEntity;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingRuleLineEntity;
-import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
-import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEntity;
-import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
-import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
-import com.atharva.erp_telecom.salesorder.persistence.transactional.OrderItem;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.accounting.persistence.repository.ChartOfAccountRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
 public class EntityDtoMappers {
-
-    public static OrderResponse mapOrderToOrderResponse(Order order){
-        OrderResponse orderResponse = new OrderResponse();
-        orderResponse.setOrderId(order.getOrderId());
-        orderResponse.setOrderNumber(order.getOrderNumber());
-        orderResponse.setOrderStatus(order.getStatus());
-        orderResponse.setOrderType(order.getOrderType());
-
-        // Null check for Order items in an order.
-        List<OrderItem> items = (order.getItems() != null)
-                ? order.getItems()
-                : Collections.emptyList();
-
-        orderResponse.setOrderItems(
-                order.getItems()
-                        .stream()
-                        .map(EntityDtoMappers::mapOrderItemToOrderItemResponse)
-                        .toList()
-        );
-        orderResponse.setTotalAmount(order.getTotalAmount());
-        orderResponse.setBusinessEntityInfoResponse(EntityDtoMappers.mapCustomerToCustomerInfoResponse(order.getBusinessEntity()));
-        orderResponse.setRemarks(order.getRemarks());
-        orderResponse.setInvoice(EntityDtoMappers.mapInvoiceToInvoiceResponse(order.getInvoiceEntity()));
-        return orderResponse;
-    }
-
-    public static OrderItemResponse mapOrderItemToOrderItemResponse(OrderItem orderItem){
-        if (orderItem == null) return null;
-        OrderItemResponse orderItemResponse = new OrderItemResponse();
-        orderItemResponse.setOrderItemId(orderItem.getOrderItemId());
-        orderItemResponse.setOrderLineItemNumber(orderItem.getOrderLineItemNumber());
-        orderItemResponse.setProduct(ProductResponse.of(orderItem.getProduct()));
-        orderItemResponse.setQuantity(orderItem.getQuantity());
-        orderItemResponse.setPrice(orderItem.getPrice());
-        orderItemResponse.setUnitPrice(orderItem.getUnitPrice());
-        return orderItemResponse;
-    }
-
-    public static BusinessEntityInfoResponse mapCustomerToCustomerInfoResponse(BusinessEntity customer){
-        if (customer == null) return null;
-        BusinessEntityInfoResponse businessEntityInfoResponse = new BusinessEntityInfoResponse();
-        businessEntityInfoResponse.setId(customer.getBusinessEntityId());
-        businessEntityInfoResponse.setFirstName(customer.getFirstName());
-        businessEntityInfoResponse.setLastName(customer.getLastName());
-        businessEntityInfoResponse.setFullName(businessEntityInfoResponse.getLastName() + ", " + businessEntityInfoResponse.getFirstName());
-        businessEntityInfoResponse.setEntityClass(customer.getEntityClass());
-        businessEntityInfoResponse.setEntitySubClass(customer.getEntitySubClass());
-        businessEntityInfoResponse.setEmail(customer.getEmail());
-        businessEntityInfoResponse.setContactNumber(customer.getContactNumber());
-        businessEntityInfoResponse.setRegion(customer.getRegion());
-        businessEntityInfoResponse.setGovernmentId(customer.getGovernmentId());
-        return businessEntityInfoResponse;
-    }
-
-    public static InvoiceResponse mapInvoiceToInvoiceResponse(InvoiceEntity invoiceEntity){
-        if (invoiceEntity == null) return null;
-        InvoiceResponse invoiceResponse = new InvoiceResponse();
-        invoiceResponse.setInvoiceId(invoiceEntity.getInvoiceId());
-        invoiceResponse.setInvoiceNumber(invoiceEntity.getInvoiceNumber());
-        invoiceResponse.setSubtotal(invoiceEntity.getSubTotal());
-        invoiceResponse.setTaxTotal(invoiceEntity.getTaxTotal());
-        invoiceResponse.setTotalAmount(invoiceEntity.getTotalAmount());
-        invoiceResponse.setInvoiceDate(invoiceEntity.getInvoiceDate());
-        invoiceResponse.setDueDate(invoiceEntity.getDueDate());
-        invoiceResponse.setRemarks(invoiceEntity.getRemarks());
-        invoiceResponse.setPaymentStatus(invoiceEntity.getPaymentStatus());
-
-        // Null check for InvoiceEntity items.
-        List<InvoiceItemEntity> items = (invoiceEntity.getInvoiceItemEntities() != null)
-                ? invoiceEntity.getInvoiceItemEntities()
-                : Collections.emptyList();
-
-        invoiceResponse.setInvoiceItems(
-                invoiceEntity.getInvoiceItemEntities()
-                        .stream()
-                        .map(EntityDtoMappers::mapInvoiceItemToInvoiceItemResponse)
-                        .toList()
-        );
-        return invoiceResponse;
-    }
-
-    public static InvoiceItemResponse mapInvoiceItemToInvoiceItemResponse(InvoiceItemEntity invoiceItemEntity){
-        if (invoiceItemEntity == null) return null;
-        InvoiceItemResponse invoiceItemResponse = new InvoiceItemResponse();
-        invoiceItemResponse.setInvoiceItemId(invoiceItemEntity.getInvoiceItemId());
-        invoiceItemResponse.setInvoiceItemNumber(invoiceItemEntity.getInvoiceItemNumber());
-        OrderItem orderItem = invoiceItemEntity.getOrderItem();
-        if (orderItem != null) {
-            invoiceItemResponse.setOrderItemNumber(orderItem.getOrderLineItemNumber());
-        }
-        invoiceItemResponse.setQuantity(invoiceItemEntity.getQuantity());
-        invoiceItemResponse.setUnitPrice(invoiceItemEntity.getUnitPrice());
-        invoiceItemResponse.setBaseAmount(invoiceItemEntity.getBaseAmount());
-        invoiceItemResponse.setTaxAmount(invoiceItemEntity.getTaxAmount());
-        invoiceItemResponse.setTotalAmount(invoiceItemEntity.getTotalAmount());
-        invoiceItemResponse.setAdditionalInfo(invoiceItemEntity.getAdditionalInfo());
-        return invoiceItemResponse;
-    }
 
     /**
      *  COMPANY RELATED MAPPERS

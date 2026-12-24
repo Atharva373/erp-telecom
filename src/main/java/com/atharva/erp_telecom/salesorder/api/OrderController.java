@@ -1,95 +1,54 @@
 package com.atharva.erp_telecom.salesorder.api;
 
-
-import com.atharva.erp_telecom.salesorder.dto.OrderCheckoutRequest;
+import com.atharva.erp_telecom.salesorder.dto.OrderPage;
+import com.atharva.erp_telecom.salesorder.dto.OrderRequest;
 import com.atharva.erp_telecom.salesorder.dto.OrderResponse;
-import com.atharva.erp_telecom.salesorder.enums.OrderStatus;
 import com.atharva.erp_telecom.salesorder.service.OrderService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-import java.util.Optional;
-
+/** Orders cannot be deleted, and their status changes only through an action such as cancel. */
+@PreAuthorize("hasAnyRole('ADMIN','AGENT')")
 @RestController
 @RequestMapping("/orders")
+@RequiredArgsConstructor
 public class OrderController {
 
-    private final OrderService orderService;
+    private final OrderService service;
 
-    public OrderController(OrderService orderService) {
-        this.orderService = orderService;
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderResponse create(@Valid @RequestBody OrderRequest request, Authentication user) {
+        return service.create(request, user.getName());
     }
 
-    // ---------------------------
-    // 🛒 CREATE / CHECKOUT ORDER
-    // ---------------------------
-    // Anything other than a bad request goes to GlobalExceptionHandler, which logs it and returns a plain 500.
-    @PostMapping("/checkout")
-    public ResponseEntity<?> createOrder(@RequestBody OrderCheckoutRequest orderCheckoutRequest) {
-        try {
-            OrderResponse response = orderService.createOrder(orderCheckoutRequest);
-            return ResponseEntity.ok(response);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body("Invalid request: " + e.getMessage());
-        }
-    }
-
-
-    // ---------------------------
-    // 📄 GET ALL ORDERS
-    // ---------------------------
     @GetMapping
-    public ResponseEntity<List<OrderResponse>> getAllOrders() {
-        List<OrderResponse> responseList = orderService.getAllOrders();
-        if (responseList.isEmpty()) {
-            return ResponseEntity.noContent().build();
-        }
-        return ResponseEntity.ok(responseList);
+    public OrderPage list(@RequestParam(required = false) Long customerId,
+                          @RequestParam(defaultValue = "0") @Min(0) int page,
+                          @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return service.list(customerId, page, size);
     }
 
-    // ---------------------------
-    // 🔍 GET ORDER BY ID
-    // ---------------------------
-    @GetMapping("/{orderId}")
-    public ResponseEntity<?> getOrderById(@PathVariable Long orderId) {
-        Optional<OrderResponse> optionalOrder = orderService.getOrderById(orderId);
-        if (optionalOrder.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Order not found with ID: " + orderId);
-        }
-        return ResponseEntity.ok(optionalOrder.get());
+    @GetMapping("/{id}")
+    public OrderResponse get(@PathVariable Long id) {
+        return service.get(id);
     }
 
-
-    // ---------------------------
-    // 🔄 UPDATE ORDER STATUS
-    // ---------------------------
-
-    // Changing an order's status drives billing and accounting, so only an ADMIN may do it.
-    @PreAuthorize("hasRole('ADMIN')")
-    @PatchMapping("/{orderId}/status")
-    public ResponseEntity<?> updateOrderStatus(
-            @PathVariable Long orderId,
-            @RequestParam OrderStatus status
-    ) {
-        String updateStatusMessage = orderService.updateOrderStatus(orderId,status);
-        return ResponseEntity.ok(updateStatusMessage);
+    @PostMapping("/{id}/cancel")
+    public OrderResponse cancel(@PathVariable Long id, Authentication user) {
+        return service.cancel(id, user.getName());
     }
-
-    // ---------------------------
-    // 🗑 DELETE ORDER
-    // ---------------------------
-    @PreAuthorize("hasRole('ADMIN')")
-    @DeleteMapping("/{orderId}")
-    public ResponseEntity<?> deleteOrder(@PathVariable Long orderId) {
-        if (!orderService.deleteOrder(orderId)) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Order not found with ID: " + orderId);
-        }
-        return ResponseEntity.ok("Order deleted successfully.");
-    }
-
 }

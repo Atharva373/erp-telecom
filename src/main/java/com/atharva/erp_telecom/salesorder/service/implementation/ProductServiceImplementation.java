@@ -10,7 +10,6 @@ import com.atharva.erp_telecom.salesorder.dto.ProductResponse;
 import com.atharva.erp_telecom.salesorder.dto.ProductUpdateRequest;
 import com.atharva.erp_telecom.invoicing.persistence.masterdata.ChargePlan;
 import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
-import com.atharva.erp_telecom.exception.custom_exceptions.ChargePlanNotFoundException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ProductNotFoundException;
 import com.atharva.erp_telecom.salesorder.persistence.repository.ProductRepository;
 import com.atharva.erp_telecom.salesorder.service.ProductService;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 
@@ -77,27 +75,6 @@ public class ProductServiceImplementation implements ProductService {
         CrudUtils.updateIfNotNull(product::setProductCategory, strip(request.productCategory()));
         CrudUtils.updateIfNotNull(product::setActive, request.active());
         return save(product);
-    }
-
-    // ------------------
-    // Helper Methods
-    // ------------------
-
-    public BigDecimal getDisplayOnlyProductPrice(Product product) {
-         ChargePlan defaultChargePlan = product.getChargePlans().stream()
-                .filter(ChargePlan::isDefault)
-                .findFirst()
-                 .orElseThrow(() -> new ChargePlanNotFoundException("Default ChargePlan not found"));
-
-        BigDecimal recurring = defaultChargePlan.getRecurringCharge() != null
-                ? defaultChargePlan.getRecurringCharge()
-                : BigDecimal.ZERO;
-
-        BigDecimal oneOff = defaultChargePlan.getOneOffCharge() != null
-                ? defaultChargePlan.getOneOffCharge()
-                : BigDecimal.ZERO;
-
-        return recurring.add(oneOff).setScale(2, RoundingMode.HALF_UP);
     }
 
     private Product find(Long id) {

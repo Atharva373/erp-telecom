@@ -1,6 +1,5 @@
 package com.atharva.erp_telecom.finance.persistence.transactional;
 
-import com.atharva.erp_telecom.salesorder.persistence.transactional.OrderItem;
 import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
 import com.fasterxml.jackson.annotation.JsonBackReference;
@@ -38,17 +37,13 @@ public class InvoiceItemEntity {
     private Product product;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_item_id")
-    private OrderItem orderItem;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "tax_id")
     private TaxEntity taxEntity;
 
     @Column(nullable = false)
     private Integer quantity    ;
 
-    /** Price per piece on an order line; price per canonical unit on a usage line, which can have 6 decimals. */
+    /** Price per canonical unit on a usage line, which can have 6 decimals. */
     @Column(nullable = false, precision = 19, scale = 6)
     private BigDecimal unitPrice;
 
@@ -64,7 +59,7 @@ public class InvoiceItemEntity {
     @Column
     private String additionalInfo;
 
-    // ---- Usage line fields (slice 2); NULL on order lines ----
+    // ---- Usage line fields (slice 2) ----
     // For a usage line, quantity = number of usage records and usageQuantity = their summed
     // quantity in the usage type's canonical unit (seconds, MB, count).
 

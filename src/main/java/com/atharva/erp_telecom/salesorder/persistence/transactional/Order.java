@@ -1,7 +1,7 @@
 package com.atharva.erp_telecom.salesorder.persistence.transactional;
 
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
-import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
+import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.salesorder.enums.OrderStatus;
 import com.atharva.erp_telecom.salesorder.enums.OrderType;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
@@ -35,6 +35,11 @@ public class Order {
     @JoinColumn(name = "business_entity_id", nullable = false)
     private BusinessEntity businessEntity;
 
+    /** Billing account (AR finance profile) that will pay. NULL only on orders from before slice 6. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "finance_profile_id")
+    private FinanceProfile financeProfile;
+
     @Enumerated(EnumType.STRING)
     private OrderStatus status = OrderStatus.CREATED;
 
@@ -67,6 +72,7 @@ public class Order {
      */
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("orderItemId")
     @JsonManagedReference
     private List<OrderItem> items = new ArrayList<>();
 
@@ -75,11 +81,6 @@ public class Order {
 
     @Column
     private String remarks;
-
-    // Removed the CascadeType.ALL to mitigate 2 database inserts - one in InvoiceEntity and one in Order.
-    @OneToOne(mappedBy = "order",  fetch = FetchType.LAZY, orphanRemoval = true)
-    @JsonManagedReference
-    private InvoiceEntity invoiceEntity;
 
     @Column
     private String createdBy;
@@ -99,13 +100,4 @@ public class Order {
         item.setOrder(this);
         this.items.add(item);
     }
-
-
-    public void setInvoiceEntity(InvoiceEntity invoiceEntity) {
-        this.invoiceEntity = invoiceEntity;
-        if(invoiceEntity !=null && invoiceEntity.getOrder() != this){
-            invoiceEntity.setOrder(this);
-        }
-    }
-
 }

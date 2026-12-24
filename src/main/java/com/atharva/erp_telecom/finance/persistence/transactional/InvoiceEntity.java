@@ -1,10 +1,8 @@
 package com.atharva.erp_telecom.finance.persistence.transactional;
 
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
-import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
 import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
 import com.atharva.erp_telecom.invoicing.enums.PaymentStatus;
-import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -21,8 +19,8 @@ import java.util.List;
 @Entity
 @Table(
         name = "invoice",
-        // One usage invoice per billing account and cycle. Order invoices leave both columns
-        // NULL, and Postgres treats NULLs as distinct, so they never collide.
+        // One usage invoice per billing account and cycle. Order invoices from before slice 6
+        // have NULL in both columns, and Postgres treats NULLs as distinct, so they never collide.
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_invoice_billing_account_cycle",
                 columnNames = {"finance_profile_id", "cycle_end"}
@@ -43,12 +41,6 @@ public class InvoiceEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "business_entity_id", nullable = false)
     private BusinessEntity businessEntity;
-
-    // Optional since slice 2: usage invoices come from a bill run, not from an order.
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_id")
-    @JsonBackReference
-    private Order order;
 
     @OneToMany(mappedBy = "invoiceEntity", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InvoiceItemEntity> invoiceItemEntities = new ArrayList<>();
@@ -73,7 +65,7 @@ public class InvoiceEntity {
     @Column(nullable = false, length = 20)
     private InvoiceStatus status; // e.g., CREATED, PAID, CANCELLED, ISSUED, POSTED
 
-    // ---- Usage invoice fields (slice 2); NULL on order invoices ----
+    // ---- Usage invoice fields (slice 2); NULL on order invoices from before slice 6 ----
 
     /** The billing account (AR FinanceProfile) this invoice bills. */
     @Column(name = "finance_profile_id")
@@ -134,12 +126,4 @@ public class InvoiceEntity {
         invoiceItemEntities.add(item);
         item.setInvoiceEntity(this);
     }
-
-    public void setOrder(Order order) {
-        this.order = order;
-        if (order != null && order.getInvoiceEntity() != this) {
-            order.setInvoiceEntity(this);
-        }
-    }
-
 }

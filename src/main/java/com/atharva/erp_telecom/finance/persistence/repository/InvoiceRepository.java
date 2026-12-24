@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
-import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
 import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -23,8 +22,6 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity,Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from InvoiceEntity i where i.invoiceId = :invoiceId")
     Optional<InvoiceEntity> findByIdForUpdate(Long invoiceId);
-
-    Optional<InvoiceEntity> findByOrder(Order order);
 
     List<InvoiceEntity> findByBusinessEntity(BusinessEntity customer);
 
