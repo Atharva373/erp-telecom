@@ -110,6 +110,9 @@ class ProductIntegrationTest {
     void aPlanMustBeBillable() throws Exception {
         refused(create(product("FIBRE_C", PLAN.replace("POSTPAID", "PREPAID"))), "PREPAID plans are not supported yet");
         refused(create(product("FIBRE_C", PLAN.replace("INR", "USD"))), "No company bills in currency USD");
+        refused(create(product("FIBRE_C", PLAN.replace("MONTHLY", "YEARLY"))),
+                "A plan with a recurringCharge must have billingCycle MONTHLY");
+        created(product("FIBRE_YEARLY", PLAN.replace("499", "0").replace("MONTHLY", "YEARLY")));   // no fee, nothing to bill
         create(product("FIBRE_C", PLAN.replace("499", "-1"))).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors['chargePlans[0].recurringCharge']").exists());
         create(product("FIBRE_C", PLAN.replace("499", "4.999"))).andExpect(status().isBadRequest());

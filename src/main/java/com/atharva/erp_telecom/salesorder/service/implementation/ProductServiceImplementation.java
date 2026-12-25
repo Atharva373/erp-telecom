@@ -3,6 +3,7 @@ package com.atharva.erp_telecom.salesorder.service.implementation;
 import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
+import com.atharva.erp_telecom.invoicing.enums.BillingCycle;
 import com.atharva.erp_telecom.invoicing.dto.ChargePlanRequest;
 import com.atharva.erp_telecom.salesorder.enums.PlanType;
 import com.atharva.erp_telecom.salesorder.dto.ProductRequest;
@@ -95,6 +96,10 @@ public class ProductServiceImplementation implements ProductService {
         if (request.planType() == PlanType.PREPAID) {
             // Nothing keeps a prepaid balance yet, so the usage would be invoiced as if it were postpaid.
             throw new InvalidRequestException("PREPAID plans are not supported yet");
+        }
+        if (request.recurringCharge() != null && request.recurringCharge().signum() > 0
+                && request.billingCycle() != BillingCycle.MONTHLY) {
+            throw new InvalidRequestException("A plan with a recurringCharge must have billingCycle MONTHLY");
         }
         if (!companyRepository.existsByCurrencyCode(request.currency())) {
             throw new InvalidRequestException("No company bills in currency " + request.currency());
