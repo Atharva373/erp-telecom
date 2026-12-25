@@ -20,6 +20,7 @@ import java.security.Principal;
 public class PaymentController {
 
     private final PaymentService service;
+    private final PaymentAllocationRepository allocations;
 
     /** 201 for a new payment, 200 with the first one when it was sent before. */
     @PostMapping("/billing-accounts/{billingAccountId}/payments")
@@ -27,11 +28,15 @@ public class PaymentController {
                                                   @Valid @RequestBody PaymentRequest request, Principal user) {
         PaymentService.Recorded recorded = service.record(billingAccountId, request, user.getName());
         return ResponseEntity.status(recorded.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(PaymentResponse.of(recorded.payment()));
+                .body(view(recorded.payment()));
     }
 
     @GetMapping("/payments/{paymentNumber}")
     public PaymentResponse get(@PathVariable String paymentNumber) {
-        return PaymentResponse.of(service.get(paymentNumber));
+        return view(service.get(paymentNumber));
+    }
+
+    private PaymentResponse view(PaymentEntity payment) {
+        return PaymentResponse.of(payment, allocations.findPaidBy(payment.getId()));
     }
 }

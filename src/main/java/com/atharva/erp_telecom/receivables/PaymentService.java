@@ -18,6 +18,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,15 +26,20 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Records money that customers pay. The payment and its journal are saved together or not at all. */
+/** Records money that customers pay. The payment and its journal are saved together or not at all, and the
+ * money is used for the open invoices at once. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
 
+    static final BigDecimal MAX_UNUSED = new BigDecimal("1000.00");
+
     private final PaymentRepository payments;
     private final BillingAccountRepository billingAccounts;
     private final InvoiceNumberGenerator numbers;
+    private final MatchingService matching;
+    private final ReceivablesService receivables;
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
     private final Clock ledgerClock;
@@ -85,9 +91,24 @@ public class PaymentService {
             // Only possible for another billing account, because this one is locked. Everything rolls back.
             throw new ConflictException(activeReference + " was just recorded for another billing account");
         }
+        matching.match(billingAccountId);
+        refuseTooMuch(billingAccountId, payment.getAmount());
         log.info("Payment {} of {} for billing account {} recorded by {}", payment.getPaymentNumber(),
                 payment.getAmount(), billingAccountId, by);
         return new Recorded(payment, true);
+    }
+
+    /**
+     * Money for a service that has no invoice yet is an advance, and GST is due on it when it arrives. Up to
+     * INR 1,000 above an invoice may wait for the next invoice (section 13 CGST Act), so more is refused.
+     */
+    private void refuseTooMuch(Long billingAccountId, BigDecimal amount) {
+        BigDecimal unused = receivables.unusedMoney(billingAccountId);
+        if (unused.compareTo(MAX_UNUSED) > 0) {
+            BigDecimal most = amount.subtract(unused).add(MAX_UNUSED).max(BigDecimal.ZERO);
+            throw new ConflictException("The payment would leave " + unused + " without an invoice, and at most "
+                    + MAX_UNUSED + " is allowed. The most that can be recorded now is " + most);
+        }
     }
 
     @Transactional(readOnly = true)

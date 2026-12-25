@@ -23,6 +23,8 @@ public interface InvoiceRepository extends JpaRepository<InvoiceEntity,Long> {
     @Query("select i from InvoiceEntity i where i.invoiceId = :invoiceId")
     Optional<InvoiceEntity> findByIdForUpdate(Long invoiceId);
 
+    List<InvoiceEntity> findByFinanceProfileIdAndStatusOrderByInvoiceId(Long financeProfileId, InvoiceStatus status);
+
     List<InvoiceEntity> findByBusinessEntity(BusinessEntity customer);
 
     List<InvoiceEntity> findByStatus(InvoiceStatus status);

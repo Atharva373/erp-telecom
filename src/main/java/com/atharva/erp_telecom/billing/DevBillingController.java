@@ -5,6 +5,7 @@ import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRep
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
+import com.atharva.erp_telecom.receivables.PaymentAllocationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -37,6 +38,7 @@ public class DevBillingController {
     private final InvoiceRepository invoiceRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final CreditNoteRepository creditNotes;
+    private final PaymentAllocationRepository allocations;
 
     /** Bills every account whose cycle closes on runDate, e.g. POST /dev/billing/runs?runDate=2026-12-31 */
     @PostMapping("/runs")
@@ -94,11 +96,16 @@ public class DevBillingController {
         out.put("igst", i.getIgstAmount());
         out.put("taxTotal", i.getTaxTotal());
         out.put("totalAmount", i.getTotalAmount());
-        // The invoice stays as it was issued; what the customer owes for it is total minus credit notes.
+        // The invoice stays as it was issued; what the customer owes for it is total minus credit notes
+        // and payments.
         List<CreditNoteEntity> credits = creditNotes.findByInvoiceIdOrderById(i.getInvoiceId());
         out.put("creditNotes", credits.stream().map(DevBillingController::view).toList());
-        out.put("totalAfterCredits", credits.stream().map(CreditNoteEntity::getTotalAmount)
-                .reduce(i.getTotalAmount(), BigDecimal::subtract));
+        BigDecimal afterCredits = credits.stream().map(CreditNoteEntity::getTotalAmount)
+                .reduce(i.getTotalAmount(), BigDecimal::subtract);
+        BigDecimal paid = allocations.sumPaid(i.getInvoiceId());
+        out.put("totalAfterCredits", afterCredits);
+        out.put("paid", paid);
+        out.put("open", afterCredits.subtract(paid));
         out.put("lines", i.getInvoiceItemEntities().stream().map(l -> {
             Map<String, Object> line = new LinkedHashMap<>();
             if (l.getFeeType() != null) {

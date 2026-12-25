@@ -17,6 +17,8 @@ import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEnti
 import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.mediation.MediatedUsageRepository;
+import com.atharva.erp_telecom.receivables.MatchingService;
+import com.atharva.erp_telecom.receivables.PaymentAllocationRepository;
 import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -65,6 +67,8 @@ public class BillRunService {
     private final InvoiceNumberGenerator invoiceNumbers;
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
+    private final PaymentAllocationRepository allocations;
+    private final MatchingService matching;
     private final TransactionTemplate tx;
     private final EntityManager em;
     private final ZoneId ledgerZone;
@@ -73,7 +77,7 @@ public class BillRunService {
                           InvoiceRepository invoices, InvoiceItemRepository invoiceLines,
                           FeeService fees, TaxRepository taxes, CompanyRepository companies,
                           InvoiceNumberGenerator invoiceNumbers, AccountingService accountingService,
-                          PostingDateRule postingDateRule,
+                          PostingDateRule postingDateRule, PaymentAllocationRepository allocations, MatchingService matching,
                           TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
         this.billingAccounts = billingAccounts;
         this.usage = usage;
@@ -85,6 +89,8 @@ public class BillRunService {
         this.invoiceNumbers = invoiceNumbers;
         this.accountingService = accountingService;
         this.postingDateRule = postingDateRule;
+        this.allocations = allocations;
+        this.matching = matching;
         this.tx = tx;
         this.em = em;
         this.ledgerZone = ledgerZone;
@@ -132,6 +138,16 @@ public class BillRunService {
             } catch (RuntimeException e) {
                 failed++;
                 log.warn("Bill run failed for billing account {}", account.getFinanceProfileId(), e);
+            }
+        }
+
+        // 3. Money that customers paid too much goes to the new invoices. A run that crashed before this is caught up.
+        for (Long accountId : allocations.findAccountsToMatch()) {
+            try {
+                matching.match(accountId);
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("Could not use the money of billing account {}; the next run will", accountId, e);
             }
         }
 

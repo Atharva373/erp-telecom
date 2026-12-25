@@ -10,6 +10,8 @@ public interface CreditNoteRepository extends JpaRepository<CreditNoteEntity, Lo
 
     List<CreditNoteEntity> findByInvoiceIdOrderById(Long invoiceId);
 
+    List<CreditNoteEntity> findByFinanceProfileId(Long financeProfileId);
+
     List<CreditNoteEntity> findByUsageIdIn(Collection<Long> usageIds);
 
     Optional<CreditNoteEntity> findByCreditNoteNumber(String creditNoteNumber);
