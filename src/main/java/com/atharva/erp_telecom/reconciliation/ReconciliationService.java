@@ -40,19 +40,21 @@ public class ReconciliationService {
     private final ReconciliationFindingRepository findings;
     private final RecordChecks recordChecks;
     private final BalanceCheck balanceCheck;
+    private final FeeChecks feeChecks;
     private final NamedParameterJdbcTemplate jdbc;
     private final ZoneId ledgerZone;
     private final TransactionTemplate tx;
     private final TransactionTemplate snapshot;
 
     public ReconciliationService(ReconciliationRunRepository runs, ReconciliationFindingRepository findings,
-                                 RecordChecks recordChecks, BalanceCheck balanceCheck,
+                                 RecordChecks recordChecks, BalanceCheck balanceCheck, FeeChecks feeChecks,
                                  NamedParameterJdbcTemplate jdbc, ZoneId ledgerZone,
                                  PlatformTransactionManager transactions) {
         this.runs = runs;
         this.findings = findings;
         this.recordChecks = recordChecks;
         this.balanceCheck = balanceCheck;
+        this.feeChecks = feeChecks;
         this.jdbc = jdbc;
         this.ledgerZone = ledgerZone;
         this.tx = new TransactionTemplate(transactions);
@@ -90,6 +92,7 @@ public class ReconciliationService {
         Map<String, Object> counts = jdbc.queryForMap(COUNTS, RecordChecks.parameters(scope));
         List<Finding> found = new ArrayList<>(recordChecks.run(scope));
         found.addAll(balanceCheck.run(scope));
+        found.addAll(feeChecks.run(scope));
         return new Result((Long) counts.get("usage_count"), (Long) counts.get("zero_rated"),
                 (Long) counts.get("invoice_count"), found);
     }

@@ -24,6 +24,7 @@ abstract class FeeTestBase extends ReconciliationTestBase {
 
     @Autowired RecordChecks recordChecks;
     @Autowired BalanceCheck balanceCheck;
+    @Autowired FeeChecks feeChecks;
 
     @BeforeAll
     void openPeriods() {
@@ -94,6 +95,7 @@ abstract class FeeTestBase extends ReconciliationTestBase {
         ReconciliationScope scope = ReconciliationScope.of(LocalDate.parse(asOf), Instant.now(), ledgerZone);
         List<Finding> all = new ArrayList<>(recordChecks.run(scope));
         all.addAll(balanceCheck.run(scope));
+        all.addAll(feeChecks.run(scope));
         return all.stream().map(f -> f.check().name().split("_")[0] + " " + f.recordRef() + " " + f.message()).toList();
     }
 }

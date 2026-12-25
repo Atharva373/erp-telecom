@@ -315,11 +315,8 @@ public class RecordChecks {
         List<Long> accounts = new ArrayList<>();
         List<Date> lastBilledDays = new ArrayList<>();
         jdbc.query(C6_ACCOUNTS, rs -> {
-            // The newest cycle that ended at least BILLING_GRACE_DAYS before asOf.
-            LocalDate stillInGrace = asOf.minusDays(BILLING_GRACE_DAYS - 1);
-            BillCycle current = BillCycle.containing(rs.getInt("bill_cycle_day"), stillInGrace);
             accounts.add(rs.getLong("finance_profile_id"));
-            lastBilledDays.add(Date.valueOf(current.start().minusDays(1)));
+            lastBilledDays.add(Date.valueOf(lastBilledDay(rs.getInt("bill_cycle_day"), asOf)));
         });
         return query(jdbc, CheckCode.C6_POSTED_NOT_BILLED, C6, new MapSqlParameterSource()
                 .addValue("accounts", sqlArray("bigint", accounts))
@@ -327,7 +324,12 @@ public class RecordChecks {
                 .addValue("zone", ledgerZone.getId()));
     }
 
-    private static AbstractSqlTypeValue sqlArray(String elementType, List<?> values) {
+    /** The end of the newest cycle that ended at least BILLING_GRACE_DAYS before asOf. */
+    static LocalDate lastBilledDay(int billCycleDay, LocalDate asOf) {
+        return BillCycle.containing(billCycleDay, asOf.minusDays(BILLING_GRACE_DAYS - 1)).start().minusDays(1);
+    }
+
+    static AbstractSqlTypeValue sqlArray(String elementType, List<?> values) {
         return new AbstractSqlTypeValue() {
             @Override
             protected Object createTypeValue(Connection con, int sqlType, String typeName) throws SQLException {

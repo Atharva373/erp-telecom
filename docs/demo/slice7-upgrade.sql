@@ -27,3 +27,7 @@ WHERE r.event_type = 'INVOICE_GENERATED'
 UPDATE posting_rules SET description = 'Invoice: usage from unbilled to billed, fees to revenue, plus GST output'
 WHERE event_type = 'INVOICE_GENERATED';
 COMMIT;
+
+-- Step 5: the reconciliation has two more checks. The CHECK that Hibernate wrote for the old codes would refuse their
+-- findings.
+ALTER TABLE reconciliation_finding DROP CONSTRAINT IF EXISTS reconciliation_finding_check_code_check;
