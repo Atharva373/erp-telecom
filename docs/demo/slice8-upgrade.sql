@@ -36,3 +36,6 @@ JOIN chart_of_accounts c ON c.account_code = n.code
 WHERE r.posting_rule_code = 'CUSTOMER_PAYMENT'
   AND NOT EXISTS (SELECT 1 FROM posting_rule_lines l WHERE l.posting_rule_id = r.id);
 COMMIT;
+
+-- Step 6: the checks C12 to C14 are new values. Hibernate made this check with the old list and never changes it.
+ALTER TABLE reconciliation_finding DROP CONSTRAINT IF EXISTS reconciliation_finding_check_code_check;

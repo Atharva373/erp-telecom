@@ -31,6 +31,7 @@ abstract class FeeTestBase extends ReconciliationTestBase {
     @Autowired RecordChecks recordChecks;
     @Autowired BalanceCheck balanceCheck;
     @Autowired FeeChecks feeChecks;
+    @Autowired PaymentChecks paymentChecks;
     @Autowired PlatformTransactionManager transactions;
 
     @BeforeAll
@@ -103,6 +104,7 @@ abstract class FeeTestBase extends ReconciliationTestBase {
         List<Finding> all = new ArrayList<>(recordChecks.run(scope));
         all.addAll(balanceCheck.run(scope));
         all.addAll(feeChecks.run(scope));
+        all.addAll(paymentChecks.run(scope));
         return all.stream().map(f -> f.check().name().split("_")[0] + " " + f.recordRef() + " " + f.message()).toList();
     }
 

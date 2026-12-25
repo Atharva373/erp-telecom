@@ -1,6 +1,9 @@
 package com.atharva.erp_telecom.reconciliation;
 
-/** The nine checks of the slice 3 design, in the order money flows, and the two for fees of slice 7. */
+/**
+ * The nine checks of the slice 3 design, in the order money flows, the two for fees of slice 7
+ * and the three for payments of slice 8.
+ */
 public enum CheckCode {
     C1_REJECTED_USAGE(Severity.ERROR),
     C2_RATING(Severity.ERROR),
@@ -12,7 +15,10 @@ public enum CheckCode {
     C8_INVOICE_JOURNAL(Severity.ERROR),
     C9_UNBILLED_BALANCE(Severity.ERROR),
     C10_FEES(Severity.ERROR),
-    C11_FEE_REVENUE(Severity.ERROR);
+    C11_FEE_REVENUE(Severity.ERROR),
+    C12_PAYMENT_JOURNAL(Severity.ERROR),
+    C13_RECEIVABLES_BALANCE(Severity.ERROR),
+    C14_PAYMENT_USE(Severity.ERROR);
 
     private final Severity severity;
 
