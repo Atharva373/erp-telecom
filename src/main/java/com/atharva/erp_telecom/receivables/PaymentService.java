@@ -3,6 +3,7 @@ package com.atharva.erp_telecom.receivables;
 import com.atharva.erp_telecom.accounting.domain.event.PaymentAccountingEvent;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
+import com.atharva.erp_telecom.accounting.service.JournalEntryService;
 import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.billing.BillingAccountRepository;
 import com.atharva.erp_telecom.billing.InvoiceNumberGenerator;
@@ -41,6 +42,7 @@ public class PaymentService {
     private final MatchingService matching;
     private final ReceivablesService receivables;
     private final AccountingService accountingService;
+    private final JournalEntryService journals;
     private final PostingDateRule postingDateRule;
     private final Clock ledgerClock;
 
@@ -99,6 +101,36 @@ public class PaymentService {
     }
 
     /**
+     * Takes back a whole payment: the bank returned the cheque, or it was typed wrongly. The journal is reversed
+     * today, the invoices it paid are open again, and other unused money goes to them. The reference can then be
+     * used again. Safe to send twice; the second call changes nothing.
+     */
+    @Transactional
+    public PaymentEntity reverse(String paymentNumber, String reason, String by) {
+        Long billingAccountId = payments.findBillingAccountId(paymentNumber).orElseThrow(() -> notFound(paymentNumber));
+        billingAccounts.findByIdForUpdate(billingAccountId);
+        PaymentEntity payment = get(paymentNumber);
+        if (payment.isReversed()) {
+            return payment;
+        }
+        JournalEntryEntity reversal;
+        try {
+            reversal = journals.reverse(payment.getJournalEntryId(), by);
+        } catch (IllegalPostingRuleException e) {
+            throw new ConflictException("The payment cannot be reversed today: " + e.getMessage());
+        }
+        payment.setReversedOn(reversal.getPostingDate());
+        payment.setReversalJournalEntryId(reversal.getId());
+        payment.setReversalReason(reason);
+        payment.setReversedBy(by);
+        payment.setActiveReference(null);
+        payments.saveAndFlush(payment);
+        matching.match(billingAccountId);
+        log.info("Payment {} of {} reversed by {}: {}", paymentNumber, payment.getAmount(), by, reason);
+        return payment;
+    }
+
+    /**
      * Money for a service that has no invoice yet is an advance, and GST is due on it when it arrives. Up to
      * INR 1,000 above an invoice may wait for the next invoice (section 13 CGST Act), so more is refused.
      */
@@ -114,7 +146,11 @@ public class PaymentService {
     @Transactional(readOnly = true)
     public PaymentEntity get(String paymentNumber) {
         return payments.findByPaymentNumber(paymentNumber)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment " + paymentNumber + " not found"));
+                .orElseThrow(() -> notFound(paymentNumber));
+    }
+
+    private static ResourceNotFoundException notFound(String paymentNumber) {
+        return new ResourceNotFoundException("Payment " + paymentNumber + " not found");
     }
 
     /** The day is not compared when the request leaves it out: a retry after midnight is still the same payment. */

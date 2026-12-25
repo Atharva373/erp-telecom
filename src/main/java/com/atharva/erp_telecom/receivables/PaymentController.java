@@ -36,6 +36,13 @@ public class PaymentController {
         return view(service.get(paymentNumber));
     }
 
+    /** For a returned cheque or a typing mistake. The payment stays visible, marked as reversed. */
+    @PostMapping("/payments/{paymentNumber}/reverse")
+    public PaymentResponse reverse(@PathVariable String paymentNumber, @Valid @RequestBody PaymentReversalRequest request,
+                                   Principal user) {
+        return view(service.reverse(paymentNumber, request.reason(), user.getName()));
+    }
+
     private PaymentResponse view(PaymentEntity payment) {
         return PaymentResponse.of(payment, allocations.findPaidBy(payment.getId()));
     }
