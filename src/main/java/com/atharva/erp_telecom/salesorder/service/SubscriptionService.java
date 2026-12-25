@@ -1,9 +1,12 @@
 package com.atharva.erp_telecom.salesorder.service;
 
+import com.atharva.erp_telecom.billing.FeeType;
 import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.OrderNotFoundException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
+import com.atharva.erp_telecom.finance.persistence.repository.InvoiceItemRepository;
+import com.atharva.erp_telecom.finance.persistence.repository.InvoiceItemRepository.ChargedFee;
 import com.atharva.erp_telecom.mediation.MediatedUsageRepository;
 import com.atharva.erp_telecom.salesorder.dto.ActivationRequest;
 import com.atharva.erp_telecom.salesorder.dto.TerminationRequest;
@@ -41,6 +44,7 @@ public class SubscriptionService {
     private final ContractRepository contracts;
     private final OrderNumberGenerator numbers;
     private final MediatedUsageRepository usage;
+    private final InvoiceItemRepository invoiceLines;
     private final Clock ledgerClock;
 
     /**
@@ -84,7 +88,8 @@ public class SubscriptionService {
     /**
      * Ends the service. Usage up to and including the end date can still arrive, be charged and be corrected.
      * The row is locked first, and charging usage takes a shared lock on it, so no usage from after the end date
-     * can be charged while this checks that there is none. Sending the same end date again changes nothing.
+     * can be charged while this checks that there is none. The bill run takes the same shared lock, so the last
+     * invoiced day cannot move either. Sending the same end date again changes nothing.
      */
     @Transactional
     public Contract terminate(Long id, TerminationRequest request, String by) {
@@ -107,6 +112,12 @@ public class SubscriptionService {
         if (chargedAfter > 0) {
             throw new ConflictException(chargedAfter + " usage records after " + end + " are already charged to "
                     + subscription.getContractNumber() + ". Choose a later end date or cancel those charges first");
+        }
+        LocalDate invoicedUntil = invoiceLines.findChargedFees(List.of(id)).stream()
+                .filter(fee -> fee.feeType() == FeeType.MONTHLY).map(ChargedFee::lastDay).findFirst().orElse(null);
+        if (invoicedUntil != null && end.isBefore(invoicedUntil)) {
+            throw new ConflictException("The monthly fee of " + subscription.getContractNumber()
+                    + " is already invoiced up to " + invoicedUntil + ", so that is the earliest end date");
         }
         subscription.setContractStatus(ContractStatus.TERMINATED);
         subscription.setContractEndDate(end);
