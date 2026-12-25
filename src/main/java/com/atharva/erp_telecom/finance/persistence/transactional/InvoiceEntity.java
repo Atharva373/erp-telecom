@@ -2,7 +2,6 @@ package com.atharva.erp_telecom.finance.persistence.transactional;
 
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
-import com.atharva.erp_telecom.invoicing.enums.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -102,10 +101,6 @@ public class InvoiceEntity {
 
     @Column(length = 1000)
     private String remarks;
-
-    @Enumerated(EnumType.STRING)
-    @Column
-    private PaymentStatus paymentStatus;
 
     @CreatedDate
     @Column(nullable = false, updatable = false)
