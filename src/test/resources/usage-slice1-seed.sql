@@ -86,3 +86,12 @@ VALUES (8, 3, 1, 'DEBIT', 10, '#AMOUNT', NOW()),
        (10, 3, 5, 'DEBIT', 21, '#SGST_AMOUNT', NOW()),
        (11, 3, 6, 'DEBIT', 22, '#IGST_AMOUNT', NOW()),
        (12, 3, 3, 'CREDIT', 30, '#AMOUNT + #TAX_AMOUNT', NOW());
+
+-- Slice 8: a payment takes money off Accounts Receivable. A reversal needs no rule, it swaps the sides of the journal.
+INSERT INTO chart_of_accounts (id, account_code, account_name, category, subtype, normal_balance, active, effective_from, created_on)
+VALUES (9, '1010', 'Bank', 'ASSET', 'BANK', 'DEBIT', true, '2026-01-01', NOW());
+INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)
+VALUES (4, 'CUSTOMER_PAYMENT', 'PAYMENT_RECEIVED_POSTPAID', 'Payment: bank to receivables', true, '2026-01-01', NOW());
+INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
+VALUES (15, 4, 9, 'DEBIT', 10, '#AMOUNT', NOW()),
+       (16, 4, 3, 'CREDIT', 20, '#AMOUNT', NOW());

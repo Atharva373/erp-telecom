@@ -19,3 +19,20 @@ BEGIN
 END $$;
 -- Whether an invoice is paid follows from its payments. This column was never filled.
 ALTER TABLE invoice DROP COLUMN IF EXISTS payment_status;
+
+-- Step 2: the bank account and the rule for payments. Without them a payment is refused.
+BEGIN;
+INSERT INTO chart_of_accounts (account_code, account_name, category, subtype, normal_balance, active, effective_from, created_on)
+SELECT '1010', 'Bank', 'ASSET', 'BANK', 'DEBIT', true, DATE '2026-01-01', NOW()
+WHERE NOT EXISTS (SELECT 1 FROM chart_of_accounts WHERE account_code = '1010');
+INSERT INTO posting_rules (posting_rule_code, event_type, description, active, effective_from, created_on)
+SELECT 'CUSTOMER_PAYMENT', 'PAYMENT_RECEIVED_POSTPAID', 'Payment: bank to receivables', true, DATE '2026-01-01', NOW()
+WHERE NOT EXISTS (SELECT 1 FROM posting_rules WHERE event_type = 'PAYMENT_RECEIVED_POSTPAID');
+INSERT INTO posting_rule_lines (posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
+SELECT r.id, c.id, n.side, n.sort_order, '#AMOUNT', NOW()
+FROM posting_rules r
+CROSS JOIN (VALUES ('1010', 'DEBIT', 10), ('1100', 'CREDIT', 20)) AS n(code, side, sort_order)
+JOIN chart_of_accounts c ON c.account_code = n.code
+WHERE r.posting_rule_code = 'CUSTOMER_PAYMENT'
+  AND NOT EXISTS (SELECT 1 FROM posting_rule_lines l WHERE l.posting_rule_id = r.id);
+COMMIT;

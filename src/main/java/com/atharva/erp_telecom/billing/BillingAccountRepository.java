@@ -2,10 +2,13 @@ package com.atharva.erp_telecom.billing;
 
 import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 
 /** Billing accounts are AR finance profiles (KDD-07). */
 public interface BillingAccountRepository extends JpaRepository<FinanceProfile, Long> {
@@ -18,6 +21,14 @@ public interface BillingAccountRepository extends JpaRepository<FinanceProfile, 
         ORDER BY fp.financeProfileId
     """)
     List<FinanceProfile> findActiveBillingAccounts();
+
+    /**
+     * Whoever changes what a billing account owes or has paid takes this lock first, and locks an invoice only after
+     * it, so that nobody waits in a circle.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT fp FROM FinanceProfile fp WHERE fp.financeProfileId = :id")
+    Optional<FinanceProfile> findByIdForUpdate(Long id);
 
     List<FinanceProfile> findByBusinessEntityBusinessEntityIdAndProfileTypeOrderByFinanceProfileId(
             Long businessEntityId, FinanceProfileType profileType);
