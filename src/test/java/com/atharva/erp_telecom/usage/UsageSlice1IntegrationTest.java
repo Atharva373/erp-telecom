@@ -209,6 +209,7 @@ class UsageSlice1IntegrationTest {
                     .build();
             BigDecimal tax = new BigDecimal(cgst).add(new BigDecimal(sgst)).add(new BigDecimal(igst));
             ctx.putVar(PostingVariableKey.AMOUNT, new BigDecimal(net));
+            ctx.putVar(PostingVariableKey.USAGE_AMOUNT, new BigDecimal(net));
             ctx.putVar(PostingVariableKey.TAX_AMOUNT, tax);
             ctx.putVar(PostingVariableKey.CGST_AMOUNT, new BigDecimal(cgst));
             ctx.putVar(PostingVariableKey.SGST_AMOUNT, new BigDecimal(sgst));

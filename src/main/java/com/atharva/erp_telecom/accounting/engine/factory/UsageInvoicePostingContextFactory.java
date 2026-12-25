@@ -8,9 +8,9 @@ import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
 import org.springframework.stereotype.Component;
 
 /**
- * Feeds the INVOICE_GENERATED posting rule (seeded in slice 2 step 1). The rule reads #AMOUNT,
- * #TAX_AMOUNT and the three GST variables; the ones that do not apply are zero and their lines
- * are skipped by JournalBuilder.
+ * Feeds the INVOICE_GENERATED posting rule. The rule reads #AMOUNT, its three parts, #TAX_AMOUNT and
+ * the three GST variables; the ones that do not apply are zero and their lines are skipped by
+ * JournalBuilder.
  */
 @Component
 public class UsageInvoicePostingContextFactory implements PostingContextFactory {
@@ -31,6 +31,9 @@ public class UsageInvoicePostingContextFactory implements PostingContextFactory 
                 .build();
 
         context.putVar(PostingVariableKey.AMOUNT, invoice.getAmount());
+        context.putVar(PostingVariableKey.USAGE_AMOUNT, invoice.getUsageAmount());
+        context.putVar(PostingVariableKey.MONTHLY_FEE_AMOUNT, invoice.getMonthlyFeeAmount());
+        context.putVar(PostingVariableKey.ONE_OFF_FEE_AMOUNT, invoice.getOneOffFeeAmount());
         context.putVar(PostingVariableKey.TAX_AMOUNT, invoice.getTaxAmount());
         context.putVar(PostingVariableKey.CGST_AMOUNT, invoice.getCgstAmount());
         context.putVar(PostingVariableKey.SGST_AMOUNT, invoice.getSgstAmount());

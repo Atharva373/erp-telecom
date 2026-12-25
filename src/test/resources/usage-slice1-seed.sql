@@ -50,13 +50,16 @@ VALUES (1, 1, 2026, 12, 'OPEN', '2026-12-01 00:00:00', '2026-12-31 23:59:59', NO
 -- Slice 2 billing master data: AR and GST output accounts, the GST_STANDARD rate and the
 -- INVOICE_GENERATED posting rule. The invoice journal moves the billed amount out of
 -- Unbilled Receivables into Accounts Receivable and adds GST output. It does NOT credit 4100:
--- revenue was already booked by UNBILLED_REVENUE_ACCRUED when the usage was rated.
+-- revenue was already booked by UNBILLED_REVENUE_ACCRUED when the usage was rated. Fees (slice 7) were not, so
+-- they are credited to 4200 and 4300 here.
 -- ---------------------------------------------------------------------------------------------
 INSERT INTO chart_of_accounts (id, account_code, account_name, category, subtype, normal_balance, active, effective_from, created_on)
 VALUES (3, '1100', 'Accounts Receivable', 'ASSET', 'ACCOUNTS_RECEIVABLE', 'DEBIT', true, '2026-01-01', NOW()),
        (4, '2210', 'CGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW()),
        (5, '2220', 'SGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW()),
-       (6, '2230', 'IGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW());
+       (6, '2230', 'IGST Output', 'LIABILITY', 'TAX', 'CREDIT', true, '2026-01-01', NOW()),
+       (7, '4200', 'Subscription Revenue', 'REVENUE', 'SUBSCRIPTION_REVENUE', 'CREDIT', true, '2026-01-01', NOW()),
+       (8, '4300', 'One-off Fee Revenue', 'REVENUE', 'ONE_TIME_REVENUE', 'CREDIT', true, '2026-01-01', NOW());
 -- CGST and SGST apply together (9 + 9) for an intra-state supply; IGST (18) applies alone for
 -- inter-state. Never add all three: TaxEntity.getTotalTaxPercentage() would say 36.
 INSERT INTO taxes (tax_id, tax_code, tax_name, cgst_percentage, sgst_percentage, igst_percentage, is_active,
@@ -64,10 +67,12 @@ INSERT INTO taxes (tax_id, tax_code, tax_name, cgst_percentage, sgst_percentage,
 VALUES (1, 'GST_STANDARD', 'GST 18% (telecom services)', 9, 9, 18, true,
         'Standard GST for telecom services, SAC 9984', '2026-01-01', NOW(), NOW());
 INSERT INTO posting_rules (id, posting_rule_code, event_type, description, active, effective_from, created_on)
-VALUES (2, 'USAGE_INVOICE', 'INVOICE_GENERATED', 'Usage invoice: unbilled to billed, plus GST output', true, '2026-01-01', NOW());
+VALUES (2, 'USAGE_INVOICE', 'INVOICE_GENERATED', 'Invoice: usage from unbilled to billed, fees to revenue, plus GST output', true, '2026-01-01', NOW());
 INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
 VALUES (3, 2, 3, 'DEBIT', 10, '#AMOUNT + #TAX_AMOUNT', NOW()),
-       (4, 2, 1, 'CREDIT', 20, '#AMOUNT', NOW()),
+       (4, 2, 1, 'CREDIT', 20, '#USAGE_AMOUNT', NOW()),
+       (13, 2, 7, 'CREDIT', 21, '#MONTHLY_FEE_AMOUNT', NOW()),
+       (14, 2, 8, 'CREDIT', 22, '#ONE_OFF_FEE_AMOUNT', NOW()),
        (5, 2, 4, 'CREDIT', 30, '#CGST_AMOUNT', NOW()),
        (6, 2, 5, 'CREDIT', 31, '#SGST_AMOUNT', NOW()),
        (7, 2, 6, 'CREDIT', 32, '#IGST_AMOUNT', NOW());

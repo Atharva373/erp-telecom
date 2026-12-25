@@ -8,6 +8,10 @@ public enum PostingVariableKey {
     CGST_AMOUNT,
     SGST_AMOUNT,
     IGST_AMOUNT,
+    // What an invoice subtotal (AMOUNT) consists of: usage leaves Unbilled Receivables, fees become revenue.
+    USAGE_AMOUNT,
+    MONTHLY_FEE_AMOUNT,
+    ONE_OFF_FEE_AMOUNT,
     DISCOUNT_AMOUNT,
 
     CUSTOMER_ID,
