@@ -3,6 +3,7 @@ package com.atharva.erp_telecom.finance.persistence.transactional;
 import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
 import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.atharva.erp_telecom.billing.FeeType;
 import com.atharva.erp_telecom.usage.UsageType;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -12,10 +13,18 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "invoice_items")
+@Table(
+        name = "invoice_items",
+        // A fee is charged once: two bill runs cannot both add the same line. NULL on usage lines, which never clash.
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_invoice_items_fee",
+                columnNames = {"contract_id", "fee_type", "first_day"}
+        )
+)
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 @Setter
@@ -69,6 +78,22 @@ public class InvoiceItemEntity {
 
     @Column(precision = 19, scale = 6)
     private BigDecimal usageQuantity;
+
+    // ---- Fee line fields (slice 7) ----
+    // For a fee line, quantity = 1, unitPrice = the plan's whole fee and baseAmount = what was charged for the days
+    // from firstDay to lastDay, both included.
+
+    @Column(name = "contract_id")
+    private Long contractId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fee_type", length = 10)
+    private FeeType feeType;
+
+    @Column(name = "first_day")
+    private LocalDate firstDay;
+
+    private LocalDate lastDay;
 
     @CreatedDate
     @Column(nullable = false, updatable = false)

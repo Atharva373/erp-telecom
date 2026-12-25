@@ -39,6 +39,21 @@ public interface ContractRepository extends JpaRepository<Contract,Long> {
     Page<Contract> search(Long customerId, Long billingAccountId, String subscriberId, Pageable page);
 
     /**
+     * The subscriptions of a billing account that started on or before a day. Locked like in findBySubscriberOn, and
+     * without joins for the same reason.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+        SELECT c FROM Contract c
+        WHERE c.financeProfile.financeProfileId = :billingAccountId
+          AND c.contractStatus IN (com.atharva.erp_telecom.salesorder.enums.ContractStatus.ACTIVE,
+                                   com.atharva.erp_telecom.salesorder.enums.ContractStatus.TERMINATED)
+          AND c.contractStartDate <= :day
+        ORDER BY c.contractId
+    """)
+    List<Contract> findStartedForShare(Long billingAccountId, LocalDate day);
+
+    /**
      * The subscription that a usage event belongs to. The day of use decides, not today's status: usage from
      * before the end of a TERMINATED subscription is still charged (KDD-82). The shared lock makes a termination
      * wait until this usage is saved, and the other way round. Usage events do not wait for each other.

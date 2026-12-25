@@ -9,6 +9,7 @@ import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
+import com.atharva.erp_telecom.finance.persistence.repository.InvoiceItemRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.TaxRepository;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
@@ -32,20 +33,20 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The bill run: turns POSTED usage into one GST invoice per billing account per cycle, then posts
+ * The bill run: turns plan fees and POSTED usage into one GST invoice per billing account per cycle, then posts
  * the invoice journal (slice 2 design, "Flow" and "Safety").
  *
  * <ol>
  *   <li>Post invoices an earlier run left in ISSUED (crash recovery).</li>
  *   <li>For each billing account whose cycle closes on the run date, in its own try/catch:
- *       collect unbilled usage, build the invoice, and in transaction A save it as ISSUED and mark
- *       its usage BILLED.</li>
+ *       in transaction A collect the fees that are due and the unbilled usage, save the invoice as
+ *       ISSUED and mark its usage BILLED.</li>
  *   <li>Post the INVOICE_GENERATED journal outside any transaction (ADR 0001).</li>
  *   <li>In transaction B, set the invoice to POSTED with its journal id.</li>
  * </ol>
  *
  * Safe to run twice or concurrently: unique (finance_profile_id, cycle_end) allows one invoice per
- * account and cycle, markBilled only takes still-unbilled rows, and the ledger key allows one
+ * account and cycle, uk_invoice_items_fee allows a fee once, markBilled only takes still-unbilled rows, and the ledger key allows one
  * journal per invoice.
  */
 @Slf4j
@@ -57,6 +58,8 @@ public class BillRunService {
     private final BillingAccountRepository billingAccounts;
     private final MediatedUsageRepository usage;
     private final InvoiceRepository invoices;
+    private final InvoiceItemRepository invoiceLines;
+    private final FeeService fees;
     private final TaxRepository taxes;
     private final CompanyRepository companies;
     private final InvoiceNumberGenerator invoiceNumbers;
@@ -67,13 +70,16 @@ public class BillRunService {
     private final ZoneId ledgerZone;
 
     public BillRunService(BillingAccountRepository billingAccounts, MediatedUsageRepository usage,
-                          InvoiceRepository invoices, TaxRepository taxes, CompanyRepository companies,
+                          InvoiceRepository invoices, InvoiceItemRepository invoiceLines,
+                          FeeService fees, TaxRepository taxes, CompanyRepository companies,
                           InvoiceNumberGenerator invoiceNumbers, AccountingService accountingService,
                           PostingDateRule postingDateRule,
                           TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
         this.billingAccounts = billingAccounts;
         this.usage = usage;
         this.invoices = invoices;
+        this.invoiceLines = invoiceLines;
+        this.fees = fees;
         this.taxes = taxes;
         this.companies = companies;
         this.invoiceNumbers = invoiceNumbers;
@@ -145,33 +151,27 @@ public class BillRunService {
             return Optional.empty();
         }
 
-        // Usage on or before the cycle end, in the ledger time zone: strictly before the next day starts.
-        var usedBefore = cycle.end().plusDays(1).atStartOfDay(ledgerZone).toInstant();
-        List<MediatedUsageEntity> rows = usage.findUnbilled(accountId, usedBefore);
-        if (rows.isEmpty()) {
-            log.info("Billing account {} has no unbilled usage up to {}; no invoice", accountId, cycle.end());
-            return Optional.empty();
-        }
-
-        List<UsageInvoiceLine> lines = UsageInvoiceLine.group(rows);
-        BigDecimal subtotal = UsageInvoiceLine.subtotal(lines);
-        TaxEntity tax = gstRate(cycle.end());
-        GstBreakdown gst = GstCalculator.from(tax)
-                .calculate(subtotal, supplierState(account.getCompanyCode()), account.getPlaceOfSupplyStateCode());
-        String number = invoiceNumbers.next(account.getCompanyCode());
-        List<Long> rowIds = rows.stream().map(MediatedUsageEntity::getId).toList();
-
         try {
-            return Optional.of(tx.execute(status -> {
-                InvoiceEntity invoice = newInvoice(number, account, cycle, lines, subtotal, gst, tax);
+            return tx.execute(status -> {
+                List<InvoiceFee> dueFees = fees.due(account, cycle.end());
+                // Usage on or before the cycle end, in the ledger time zone: strictly before the next day starts.
+                var usedBefore = cycle.end().plusDays(1).atStartOfDay(ledgerZone).toInstant();
+                List<MediatedUsageEntity> rows = usage.findUnbilled(accountId, usedBefore);
+                if (rows.isEmpty() && dueFees.isEmpty()) {
+                    log.info("Billing account {} has no fees and no unbilled usage up to {}; no invoice", accountId, cycle.end());
+                    return Optional.<InvoiceEntity>empty();
+                }
+
+                InvoiceEntity invoice = newInvoice(account, cycle, dueFees, UsageInvoiceLine.group(rows));
                 invoices.saveAndFlush(invoice);   // unique (finance_profile_id, cycle_end) checked here
-                int marked = usage.markBilled(rowIds, invoice.getInvoiceId());
+                List<Long> rowIds = rows.stream().map(MediatedUsageEntity::getId).toList();
+                int marked = rowIds.isEmpty() ? 0 : usage.markBilled(rowIds, invoice.getInvoiceId());
                 if (marked != rowIds.size()) {
                     // Another run billed some of these rows after we read them: undo everything.
                     throw new ConcurrentBillingException(accountId, rowIds.size(), marked);
                 }
-                return invoice;
-            }));
+                return Optional.of(invoice);
+            });
         } catch (DataIntegrityViolationException | ConcurrentBillingException e) {
             log.info("Billing account {} cycle {} billed by a concurrent run; skipped ({})",
                     accountId, cycle.end(), e.getMessage());
@@ -188,6 +188,8 @@ public class BillRunService {
                 .financeProfileId(String.valueOf(invoice.getFinanceProfileId()))
                 .invoiceId(invoice.getInvoiceId())
                 .amount(invoice.getSubTotal())
+                .monthlyFeeAmount(invoiceLines.sumOfFees(invoice.getInvoiceId(), FeeType.MONTHLY))
+                .oneOffFeeAmount(invoiceLines.sumOfFees(invoice.getInvoiceId(), FeeType.ONE_OFF))
                 .cgstAmount(zeroIfNull(invoice.getCgstAmount()))
                 .sgstAmount(zeroIfNull(invoice.getSgstAmount()))
                 .igstAmount(zeroIfNull(invoice.getIgstAmount()))
@@ -210,9 +212,15 @@ public class BillRunService {
                 result.duplicate() ? " (journal already existed)" : "");
     }
 
-    private InvoiceEntity newInvoice(String number, FinanceProfile account, BillCycle cycle,
-                                     List<UsageInvoiceLine> lines, BigDecimal subtotal, GstBreakdown gst,
-                                     TaxEntity tax) {
+    private InvoiceEntity newInvoice(FinanceProfile account, BillCycle cycle, List<InvoiceFee> dueFees,
+                                     List<UsageInvoiceLine> usageLines) {
+        BigDecimal subtotal = dueFees.stream().map(f -> f.fee().amount())
+                .reduce(UsageInvoiceLine.subtotal(usageLines), BigDecimal::add);
+        TaxEntity tax = gstRate(cycle.end());
+        GstBreakdown gst = GstCalculator.from(tax)
+                .calculate(subtotal, supplierState(account.getCompanyCode()), account.getPlaceOfSupplyStateCode());
+        String number = invoiceNumbers.next(account.getCompanyCode());
+
         InvoiceEntity invoice = new InvoiceEntity();
         invoice.setInvoiceNumber(number);
         // A reference is enough for the foreign key; it does not load the customer.
@@ -236,21 +244,38 @@ public class BillRunService {
         invoice.setTotalAmount(subtotal.add(gst.total()));
 
         int n = 1;
-        for (UsageInvoiceLine line : lines) {
-            InvoiceItemEntity item = new InvoiceItemEntity();
-            item.setInvoiceItemNumber(number + "-" + n++);
+        for (InvoiceFee due : dueFees) {
+            InvoiceItemEntity item = newItem(number + "-" + n++, due.fee().amount(), tax);
+            item.setProduct(due.subscription().getProduct());
+            item.setContractId(due.subscription().getContractId());
+            item.setFeeType(due.fee().type());
+            item.setFirstDay(due.fee().firstDay());
+            item.setLastDay(due.fee().lastDay());
+            item.setQuantity(1);
+            item.setUnitPrice(due.fee().price());
+            item.setAdditionalInfo(due.description());
+            invoice.addItem(item);
+        }
+        for (UsageInvoiceLine line : usageLines) {
+            InvoiceItemEntity item = newItem(number + "-" + n++, line.amount(), tax);
             item.setUsageType(line.usageType());
             item.setQuantity(line.records());
             item.setUsageQuantity(line.quantity());
             item.setUnitPrice(line.ratePerUnit());
-            item.setBaseAmount(line.amount());
-            // GST is computed once on the invoice subtotal (KDD-27), not per line.
-            item.setTaxAmount(BigDecimal.ZERO);
-            item.setTotalAmount(line.amount());
-            item.setTaxEntity(tax);
             invoice.addItem(item);
         }
         return invoice;
+    }
+
+    private static InvoiceItemEntity newItem(String number, BigDecimal amount, TaxEntity tax) {
+        InvoiceItemEntity item = new InvoiceItemEntity();
+        item.setInvoiceItemNumber(number);
+        item.setBaseAmount(amount);
+        // GST is computed once on the invoice subtotal (KDD-27), not per line.
+        item.setTaxAmount(BigDecimal.ZERO);
+        item.setTotalAmount(amount);
+        item.setTaxEntity(tax);
+        return item;
     }
 
     private TaxEntity gstRate(LocalDate onDate) {

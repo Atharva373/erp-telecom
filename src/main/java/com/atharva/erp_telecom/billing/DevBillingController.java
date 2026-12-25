@@ -101,6 +101,16 @@ public class DevBillingController {
                 .reduce(i.getTotalAmount(), BigDecimal::subtract));
         out.put("lines", i.getInvoiceItemEntities().stream().map(l -> {
             Map<String, Object> line = new LinkedHashMap<>();
+            if (l.getFeeType() != null) {
+                line.put("feeType", l.getFeeType());
+                line.put("description", l.getAdditionalInfo());
+                line.put("subscriptionId", l.getContractId());
+                line.put("firstDay", l.getFirstDay());
+                line.put("lastDay", l.getLastDay());
+                line.put("fee", l.getUnitPrice());
+                line.put("amount", l.getBaseAmount());
+                return line;
+            }
             line.put("usageType", l.getUsageType());
             line.put("records", l.getQuantity());
             line.put("quantity", l.getUsageQuantity());

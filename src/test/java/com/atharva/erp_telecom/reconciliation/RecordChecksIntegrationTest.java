@@ -171,7 +171,7 @@ class RecordChecksIntegrationTest extends ReconciliationTestBase {
     @Test
     void c7SubtotalIsNotTheSumOfItsUsage() {
         breakIt("UPDATE invoice SET sub_total = 20");
-        assertThat(findings()).containsExactly("C7 " + INVOICE + " Subtotal is not the sum of its 2 usage record(s)");
+        assertThat(findings()).containsExactly("C7 " + INVOICE + " Subtotal is not the sum of its 2 usage record(s) and 0 fee line(s)");
     }
 
     @Test

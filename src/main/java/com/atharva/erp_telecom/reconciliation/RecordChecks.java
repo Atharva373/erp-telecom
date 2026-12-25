@@ -190,19 +190,23 @@ public class RecordChecks {
                             AND m.status = 'POSTED' AND m.billed_invoice_id IS NULL)
             """;
 
-    // Invoices whose usage does not add up, then billed usage whose invoice does not fit. A version that was
+    // Invoices whose usage and fees do not add up, then billed usage whose invoice does not fit. A version that was
     // credited later still counts for its invoice, because the invoice never changes; it needs its credit note.
     private static final String C7 = """
             SELECT * FROM (
                 SELECT 'invoice:' || i.invoice_number AS record_ref, i.finance_profile_id::text AS billing_account,
-                       COALESCE(u.total, 0) AS expected, i.sub_total AS actual,
-                       'Subtotal is not the sum of its ' || COALESCE(u.records, 0) || ' usage record(s)' AS message
+                       COALESCE(u.total, 0) + COALESCE(f.total, 0) AS expected, i.sub_total AS actual,
+                       'Subtotal is not the sum of its ' || COALESCE(u.records, 0) || ' usage record(s) and '
+                           || COALESCE(f.lines, 0) || ' fee line(s)' AS message
                 FROM invoice i
                 LEFT JOIN (SELECT billed_invoice_id, SUM(amount) AS total, COUNT(*) AS records
                            FROM mediated_usage WHERE billed_invoice_id IS NOT NULL
                            GROUP BY billed_invoice_id) u ON u.billed_invoice_id = i.invoice_id
+                LEFT JOIN (SELECT invoice_id, SUM(base_amount) AS total, COUNT(*) AS lines
+                           FROM invoice_items WHERE fee_type IS NOT NULL
+                           GROUP BY invoice_id) f ON f.invoice_id = i.invoice_id
                 WHERE i.finance_profile_id IS NOT NULL AND i.cycle_end <= :asOf
-                  AND i.sub_total <> COALESCE(u.total, 0)
+                  AND i.sub_total <> COALESCE(u.total, 0) + COALESCE(f.total, 0)
                 UNION ALL
                 SELECT %s, m.finance_profile_id::text, m.amount,
                        CASE WHEN i.invoice_id IS NULL THEN 0 ELSE m.amount END,
