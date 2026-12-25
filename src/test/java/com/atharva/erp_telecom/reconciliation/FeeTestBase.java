@@ -7,12 +7,18 @@ import com.atharva.erp_telecom.usage.UsageType;
 import com.atharva.erp_telecom.usage.UsageUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +31,7 @@ abstract class FeeTestBase extends ReconciliationTestBase {
     @Autowired RecordChecks recordChecks;
     @Autowired BalanceCheck balanceCheck;
     @Autowired FeeChecks feeChecks;
+    @Autowired PlatformTransactionManager transactions;
 
     @BeforeAll
     void openPeriods() {
@@ -97,5 +104,29 @@ abstract class FeeTestBase extends ReconciliationTestBase {
         all.addAll(balanceCheck.run(scope));
         all.addAll(feeChecks.run(scope));
         return all.stream().map(f -> f.check().name().split("_")[0] + " " + f.recordRef() + " " + f.message()).toList();
+    }
+
+    /** Runs the first in a transaction that stays open until the second is seen waiting for it. Returns what the second gave. */
+    Object whileOpen(Runnable first, Callable<Object> second) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Object> waiting = new TransactionTemplate(transactions).execute(tx -> {
+                first.run();
+                Future<Object> started = pool.submit(() -> {
+                    try {
+                        return second.call();
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                });
+                org.awaitility.Awaitility.await().until(() -> started.isDone() || jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long.class) > 0);
+                assertThat(started.isDone()).as("the second must wait").isFalse();
+                return started;
+            });
+            return waiting.get();
+        } finally {
+            pool.shutdown();
+        }
     }
 }

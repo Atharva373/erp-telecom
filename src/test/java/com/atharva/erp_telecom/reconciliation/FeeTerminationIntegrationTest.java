@@ -12,17 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,7 +36,6 @@ class FeeTerminationIntegrationTest extends FeeTestBase {
     @Autowired SubscriptionService subscriptions;
     @Autowired FeeService fees;
     @Autowired BillingAccountRepository billingAccounts;
-    @Autowired PlatformTransactionManager transactions;
 
     private void terminate(long id, String end) {
         subscriptions.terminate(id, new TerminationRequest(LocalDate.parse(end), "Moved away"), "test");
@@ -102,29 +95,5 @@ class FeeTerminationIntegrationTest extends FeeTestBase {
         Object result = whileOpen(() -> terminate(44, "2026-12-22"), () -> billRun.run(LocalDate.parse("2027-01-12")));
         assertThat(lines(((BillRunResult) result).invoiceNumbers().get(0)))
                 .containsExactly("MONTHLY 2026-12-13..2026-12-22 100.00");
-    }
-
-    /** Runs the first in a transaction that stays open until the second is seen waiting for it. Returns what the second gave. */
-    private Object whileOpen(Runnable first, Callable<Object> second) throws Exception {
-        ExecutorService pool = Executors.newSingleThreadExecutor();
-        try {
-            Future<Object> waiting = new TransactionTemplate(transactions).execute(tx -> {
-                first.run();
-                Future<Object> started = pool.submit(() -> {
-                    try {
-                        return second.call();
-                    } catch (RuntimeException e) {
-                        return e;
-                    }
-                });
-                org.awaitility.Awaitility.await().until(() -> started.isDone() || jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Long.class) > 0);
-                assertThat(started.isDone()).as("the second must wait").isFalse();
-                return started;
-            });
-            return waiting.get();
-        } finally {
-            pool.shutdown();
-        }
     }
 }

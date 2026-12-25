@@ -8,6 +8,7 @@ import com.atharva.erp_telecom.exception.custom_exceptions.RepairRefusedExceptio
 import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
+import com.atharva.erp_telecom.receivables.MatchingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,8 @@ public class CreditNoteService {
     private final InvoiceNumberGenerator numbers;
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
+    private final BillingAccountRepository billingAccounts;
+    private final MatchingService matching;
 
     /**
      * Credits this charge and its GST and posts the journal, in the caller's transaction, which must hold the
@@ -34,6 +37,8 @@ public class CreditNoteService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public CreditNoteEntity issue(MediatedUsageEntity usage) {
+        // The billing account first, like everything that changes what a customer owes (see findByIdForUpdate).
+        billingAccounts.findByIdForUpdate(usage.getFinanceProfileId());
         // Locked, because the GST depends on the other credit notes of this invoice.
         InvoiceEntity invoice = invoices.findByIdForUpdate(usage.getBilledInvoiceId())
                 .orElseThrow(() -> new IllegalStateException("Invoice id " + usage.getBilledInvoiceId() + " does not exist"));
@@ -72,7 +77,10 @@ public class CreditNoteService {
         note.setJournalEntryId(journal.getId());
         log.info("Credit note {} of {} for invoice {}", note.getCreditNoteNumber(), note.getTotalAmount(),
                 invoice.getInvoiceNumber());
-        return creditNotes.save(note);
+        creditNotes.saveAndFlush(note);
+        // An invoice that was paid already now has too much: that money goes to the next open invoice.
+        matching.match(invoice.getFinanceProfileId());
+        return note;
     }
 
     /**
