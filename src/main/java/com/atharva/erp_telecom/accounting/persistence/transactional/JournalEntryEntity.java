@@ -39,9 +39,12 @@ public class JournalEntryEntity {
     @Column(nullable = false)
     private String companyCode;
 
-    /** Reference to rule used */
-    @Column(nullable = false)
+    /** Reference to rule used. NULL for a journal that was entered by hand. */
     private Long postingRuleId;
+
+    /** Why it was entered or reversed by hand. NULL for journals of the posting rules. */
+    @Column(length = 500)
+    private String description;
 
     @Column(nullable = false)
     private String ledger = "PRIMARY";

@@ -50,6 +50,9 @@ public enum AccountingEventType {
         // 8. Period Events
         PERIOD_ACCRUAL_POSTED,
         PERIOD_ACCRUAL_REVERSED,
-    REVREC_DEFERRED, REVREC_ACCRUED, AR_INVOICE, PERIOD_CLOSED
+    REVREC_DEFERRED, REVREC_ACCRUED, AR_INVOICE, PERIOD_CLOSED,
+
+        // 9. Entered by a person, without a posting rule
+        MANUAL_JOURNAL
 
 }

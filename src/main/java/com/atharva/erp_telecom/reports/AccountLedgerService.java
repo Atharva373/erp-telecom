@@ -41,7 +41,7 @@ public class AccountLedgerService {
     // The running sum is made before the page is cut out, so every page starts with the right balance.
     private static final String LINES = """
             SELECT * FROM (
-                SELECT j.id AS journal_id, CAST(j.posting_date AS date) AS day, j.event_type, j.source_transaction_id,
+                SELECT j.id AS journal_id, CAST(j.posting_date AS date) AS day, j.event_type, j.source_transaction_id, j.description,
                        j.finance_profile_id, j.reversal_of, j.reversed, l.entry_type, l.amount, l.id AS line_id, l.sort_order,
                        SUM(CASE l.entry_type WHEN 'DEBIT' THEN l.amount ELSE -l.amount END)
                            OVER (ORDER BY j.posting_date, j.id, l.sort_order, l.id ROWS UNBOUNDED PRECEDING) AS moved,
@@ -64,8 +64,8 @@ public class AccountLedgerService {
      * @param reversed   whether a later journal takes this one back
      * @param balance    after this line
      */
-    public record Line(LocalDate date, long journalId, AccountingEventType event, String source, String billingAccountId,
-                       Long reversalOf, boolean reversed, BigDecimal debit, BigDecimal credit, BigDecimal balance) {
+    public record Line(LocalDate date, long journalId, AccountingEventType event, String source, String description,
+                       String billingAccountId, Long reversalOf, boolean reversed, BigDecimal debit, BigDecimal credit, BigDecimal balance) {
     }
 
     /** @param normalBalance the side on which a balance is positive */
@@ -102,7 +102,7 @@ public class AccountLedgerService {
                 BigDecimal amount = rs.getBigDecimal("amount");
                 return new Line(rs.getObject("day", LocalDate.class), rs.getLong("journal_id"),
                         AccountingEventType.valueOf(rs.getString("event_type")), rs.getString("source_transaction_id"),
-                        rs.getString("finance_profile_id"), rs.getObject("reversal_of", Long.class), rs.getBoolean("reversed"),
+                        rs.getString("description"), rs.getString("finance_profile_id"), rs.getObject("reversal_of", Long.class), rs.getBoolean("reversed"),
                         isDebit ? amount : BigDecimal.ZERO, isDebit ? BigDecimal.ZERO : amount,
                         onSide(debitSide, opening.add(rs.getBigDecimal("moved"))));
             });
