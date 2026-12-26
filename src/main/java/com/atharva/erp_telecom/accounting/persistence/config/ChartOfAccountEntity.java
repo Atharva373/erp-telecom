@@ -72,6 +72,13 @@ public class ChartOfAccountEntity {
     @Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT TRUE")
     private boolean active = true;
 
+    /**
+     * Whether a journal may be entered by hand on this account. False for the accounts that belong to billing, whose
+     * balances the reconciliation compares with invoices and payments, and false until somebody decides.
+     */
+    @Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private boolean manualPosting = false;
+
     private LocalDate effectiveFrom = LocalDate.now();
     private LocalDate effectiveTo;
 

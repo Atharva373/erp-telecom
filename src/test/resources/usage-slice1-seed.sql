@@ -95,3 +95,9 @@ VALUES (4, 'CUSTOMER_PAYMENT', 'PAYMENT_RECEIVED_POSTPAID', 'Payment: bank to re
 INSERT INTO posting_rule_lines (id, posting_rule_id, account_id, entry_type, sort_order, amount_expression, created_on)
 VALUES (15, 4, 9, 'DEBIT', 10, '#AMOUNT', NOW()),
        (16, 4, 3, 'CREDIT', 20, '#AMOUNT', NOW());
+
+-- Slice 9: equity and expenses, which only journals by hand use, and the accounts that such a journal may use.
+INSERT INTO chart_of_accounts (id, account_code, account_name, category, normal_balance, active, effective_from, created_on)
+VALUES (10, '3000', 'Owner''s Capital', 'EQUITY', 'CREDIT', true, '2026-01-01', NOW()),
+       (11, '5100', 'Office Rent', 'EXPENSE', 'DEBIT', true, '2026-01-01', NOW());
+UPDATE chart_of_accounts SET manual_posting = true WHERE account_code IN ('1010', '2210', '2220', '2230', '3000', '5100');

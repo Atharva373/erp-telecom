@@ -20,6 +20,7 @@ public class ChartOfAccountResponse {
     private String companyCode;
 
     private boolean active;
+    private boolean manualPosting;
 
     private LocalDate effectiveFrom;
     private LocalDate effectiveTo;
@@ -84,6 +85,14 @@ public class ChartOfAccountResponse {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isManualPosting() {
+        return manualPosting;
+    }
+
+    public void setManualPosting(boolean manualPosting) {
+        this.manualPosting = manualPosting;
     }
 
     public LocalDate getEffectiveFrom() {

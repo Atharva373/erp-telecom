@@ -35,6 +35,7 @@ public class EntityDtoMappers {
         companyEntity.setEmail(request.getEmail());
         companyEntity.setCurrencyCode(request.getCurrencyCode());
         companyEntity.setPhoneNumber(request.getPhoneNumber());
+        CrudUtils.updateIfNotNull(companyEntity::setFiscalYearStartMonth, request.getFiscalYearStartMonth());
         companyEntity.setParent(request.getIsParent());
 
         if(request.getParentCompanyId() != null){
@@ -62,6 +63,7 @@ public class EntityDtoMappers {
         response.setEmail(fetchedCompanyEntity.getEmail());
         response.setCurrencyCode(fetchedCompanyEntity.getCurrencyCode());
         response.setPhoneNumber(fetchedCompanyEntity.getPhoneNumber());
+        response.setFiscalYearStartMonth(fetchedCompanyEntity.getFiscalYearStartMonth());
         response.setIsParent(fetchedCompanyEntity.getParent());
         List<CompanyEntity> childCompanies = companyRepository.
                 findByParentCompany(companyRepository
@@ -158,8 +160,11 @@ public class EntityDtoMappers {
         chartOfAccountEntity.setCategory(request.getCategory());
         chartOfAccountEntity.setSubtype(request.getSubtype());
         chartOfAccountEntity.setNormalBalance(request.getNormalBalance());
-        chartOfAccountEntity.setActive(request.getActive());
-        chartOfAccountEntity.setEffectiveFrom(request.getEffectiveFrom());
+        chartOfAccountEntity.setActive(!Boolean.FALSE.equals(request.getActive()));
+        chartOfAccountEntity.setManualPosting(Boolean.TRUE.equals(request.getManualPosting()));
+        if (request.getEffectiveFrom() != null) {
+            chartOfAccountEntity.setEffectiveFrom(request.getEffectiveFrom());
+        }
         chartOfAccountEntity.setEffectiveTo(request.getEffectiveTo());
         chartOfAccountEntity.setCompanyEntity(companyEntity);
         return chartOfAccountEntity;
@@ -175,6 +180,7 @@ public class EntityDtoMappers {
         response.setSubtype(chartOfAccountEntity.getSubtype());
         response.setNormalBalance(chartOfAccountEntity.getNormalBalance());
         response.setActive(chartOfAccountEntity.isActive());
+        response.setManualPosting(chartOfAccountEntity.isManualPosting());
         response.setEffectiveFrom(chartOfAccountEntity.getEffectiveFrom());
         response.setEffectiveTo(chartOfAccountEntity.getEffectiveTo());
         response.setCreatedOn(chartOfAccountEntity.getCreatedOn());

@@ -70,6 +70,10 @@ public class CompanyEntity {
     @Column(nullable = false)
     private String currencyCode;
 
+    /** Month in which the financial year begins: 4 in India, where it ends on 31 March. */
+    @Column(nullable = false, columnDefinition = "INTEGER DEFAULT 4")
+    private int fiscalYearStartMonth = 4;
+
     @Column(nullable = false)
     private Boolean parent = false;
 

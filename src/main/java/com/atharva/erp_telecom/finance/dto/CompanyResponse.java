@@ -21,6 +21,7 @@ public class CompanyResponse {
     private String email;
     private String phoneNumber;
     private String currencyCode;
+    private int fiscalYearStartMonth;
     private Boolean isParent;
     private Long parentCompanyId;
     private List<CompanyEntity> childCompanies;
@@ -185,6 +186,14 @@ public class CompanyResponse {
 
     public void setCurrencyCode(String currencyCode) {
         this.currencyCode = currencyCode;
+    }
+
+    public int getFiscalYearStartMonth() {
+        return fiscalYearStartMonth;
+    }
+
+    public void setFiscalYearStartMonth(int fiscalYearStartMonth) {
+        this.fiscalYearStartMonth = fiscalYearStartMonth;
     }
 
     public Boolean getParent() {

@@ -25,7 +25,8 @@ public class ChartOfAccountRequest {
 
     private String currencyCode;
 
-    private Boolean active = true;
+    private Boolean active;
+    private Boolean manualPosting;
 
     private LocalDate effectiveFrom;
 

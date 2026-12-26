@@ -4,6 +4,7 @@ package com.atharva.erp_telecom.finance.service;
 import com.atharva.erp_telecom.finance.dto.CompanyRequest;
 import com.atharva.erp_telecom.finance.dto.CompanyResponse;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
+import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.utils.CrudUtils;
@@ -29,6 +30,7 @@ public class CompanyService {
     }
 
     public CompanyResponse createCompany(CompanyRequest request){
+        checkFiscalYear(request);
         if (companyRepository.existsByCompanyCode(request.getCompanyCode())) {
             throw new RuntimeException("CompanyEntity code already exists: " + request.getCompanyCode());
         }
@@ -39,11 +41,19 @@ public class CompanyService {
     }
 
     public List<CompanyResponse> createAllCompanies(List<CompanyRequest> companies){
+        companies.forEach(CompanyService::checkFiscalYear);
         List<CompanyEntity> companiesToSave = companies.stream()
                 .map(company -> EntityDtoMappers.mapCompanyRequestToCompany(company,companyRepository)).toList();
         List<CompanyEntity> savedCompanies = companyRepository.saveAll(companiesToSave);
         return savedCompanies.stream()
                 .map(company -> EntityDtoMappers.mapCompanyToCompanyResponse(company,companyRepository)).toList();
+    }
+
+    private static void checkFiscalYear(CompanyRequest request) {
+        Integer month = request.getFiscalYearStartMonth();
+        if (month != null && (month < 1 || month > 12)) {
+            throw new InvalidRequestException("fiscalYearStartMonth must be a month from 1 to 12");
+        }
     }
 
     public CompanyResponse getCompanyById(Long id){
@@ -74,6 +84,8 @@ public class CompanyService {
         CrudUtils.updateIfNotNull(existingCompanyEntity::setCinNumber,newCompany.getCinNumber());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setEmail,newCompany.getEmail());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setPhoneNumber,newCompany.getPhoneNumber());
+        checkFiscalYear(newCompany);
+        CrudUtils.updateIfNotNull(existingCompanyEntity::setFiscalYearStartMonth,newCompany.getFiscalYearStartMonth());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setParent,newCompany.getIsParent());
 
         if (newCompany.getParentCompanyId() != null) {

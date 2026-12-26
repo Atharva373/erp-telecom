@@ -20,6 +20,7 @@ public class CompanyRequest {
     private String email;
     private String phoneNumber;
     private String currencyCode;
+    private Integer fiscalYearStartMonth;
     private Boolean isParent;
     private Long parentCompanyId;
 
