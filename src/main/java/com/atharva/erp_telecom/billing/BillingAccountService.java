@@ -23,7 +23,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class BillingAccountService {
 
-    static final String RECEIVABLES_ACCOUNT = "1100";
+    public static final String RECEIVABLES_ACCOUNT = "1100";
 
     private final BillingAccountRepository accounts;
     private final CustomerService customers;
