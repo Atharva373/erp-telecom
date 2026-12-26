@@ -73,10 +73,13 @@ class ReconciliationServiceIntegrationTest extends ReconciliationTestBase {
         ReconciliationRunEntity run = service.run(YEAR_END);
 
         assertThat(run.getStatus()).isEqualTo(RunStatus.DIFFERENCES);
-        assertThat(run.getErrorCount()).isEqualTo(1);
-        assertThat(run.getErrorAmount()).isEqualByComparingTo("1.00");
-        assertThat(findings.findByRun_IdOrderById(run.getId())).singleElement().satisfies(f -> {
-            assertThat(f.getCheckCode()).isEqualTo(CheckCode.C9_UNBILLED_BALANCE);
+        assertThat(run.getErrorCount()).isEqualTo(2);
+        assertThat(run.getErrorAmount()).isEqualByComparingTo("2.00");
+        List<ReconciliationFindingEntity> found = findings.findByRun_IdOrderById(run.getId());
+        // C15 names the journal, C9 the balance that it made wrong
+        assertThat(found).extracting(ReconciliationFindingEntity::getCheckCode)
+                .containsExactly(CheckCode.C9_UNBILLED_BALANCE, CheckCode.C15_LEDGER);
+        assertThat(found.get(0)).satisfies(f -> {
             assertThat(f.getRecordRef()).isEqualTo("account:11");
             assertThat(f.getExpectedAmount()).isEqualByComparingTo("0.01");
             assertThat(f.getActualAmount()).isEqualByComparingTo("1.01");

@@ -14,3 +14,6 @@ COMMIT;
 -- Step 6: a journal by hand has no posting rule and is a new kind of event. Hibernate never loosens an old column.
 ALTER TABLE journal_entries ALTER COLUMN posting_rule_id DROP NOT NULL;
 ALTER TABLE journal_entries DROP CONSTRAINT IF EXISTS journal_entries_event_type_check;
+
+-- Step 7: check C15 is a new value.
+ALTER TABLE reconciliation_finding DROP CONSTRAINT IF EXISTS reconciliation_finding_check_code_check;
