@@ -22,7 +22,8 @@ import java.util.List;
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_journal_entries_idempotency_key",
                 columnNames = "idempotency_key"
-        )
+        ),
+        indexes = @Index(name = "ix_journal_entries_company_date", columnList = "company_code, posting_date")
 )
 @EntityListeners(AuditingEntityListener.class)
 public class JournalEntryEntity {

@@ -17,7 +17,10 @@ import java.time.LocalDateTime;
 @Setter
 @Getter
 @Entity
-@Table(name = "journal_entry_lines")
+@Table(
+        name = "journal_entry_lines",
+        indexes = @Index(name = "ix_journal_entry_lines_journal", columnList = "journal_entry_id")
+)
 @EntityListeners(AuditingEntityListener.class)
 public class JournalEntryLineEntity {
 
