@@ -20,12 +20,22 @@ public class ReportController {
 
     private final TrialBalanceService trialBalance;
     private final AccountLedgerService accountLedger;
+    private final ProfitAndLossService profitAndLoss;
 
     @GetMapping("/trial-balance")
     public TrialBalanceService.TrialBalance trialBalance(
             @RequestParam String companyCode,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
         return trialBalance.trialBalance(companyCode, asOf);
+    }
+
+    /** Without from it starts with the financial year. */
+    @GetMapping("/profit-and-loss")
+    public ProfitAndLossService.ProfitAndLoss profitAndLoss(
+            @RequestParam String companyCode,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return profitAndLoss.profitAndLoss(companyCode, from, to);
     }
 
     /** The lines behind one balance. Without from it starts with the financial year. */
