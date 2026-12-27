@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,16 @@ public interface BillingAccountRepository extends JpaRepository<FinanceProfile, 
         ORDER BY fp.financeProfileId
     """)
     List<FinanceProfile> findActiveBillingAccounts();
+
+    /** Billing accounts with a subscription that started by this day, also when it or the account has ended since. */
+    @Query("""
+        SELECT DISTINCT c.financeProfile.financeProfileId FROM Contract c
+        WHERE c.contractStatus IN (com.atharva.erp_telecom.salesorder.enums.ContractStatus.ACTIVE,
+                                   com.atharva.erp_telecom.salesorder.enums.ContractStatus.TERMINATED)
+          AND c.contractStartDate <= :day AND c.financeProfile.billCycleDay IS NOT NULL
+        ORDER BY c.financeProfile.financeProfileId
+    """)
+    List<Long> findIdsWithSubscriptions(LocalDate day);
 
     /**
      * Whoever changes what a billing account owes or has paid takes this lock first, and locks an invoice only after
