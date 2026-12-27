@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * Checks C10 and C11, for the fees of slice 7. C10 works out in SQL what every subscription should have been charged
  * and does not use FeeCalculator, so a mistake there is found here. C11 compares the two fee revenue accounts with
- * the fee lines, like C9 does for usage.
+ * the earned fees, like C9 does for usage.
  */
 @Component
 @RequiredArgsConstructor
@@ -111,24 +111,22 @@ public class FeeChecks {
                 JOIN journal_entries j ON j.id = l.journal_entry_id
                 WHERE l.account_code IN ('4200', '4300') AND j.posting_date < :postedBefore
                 GROUP BY 1, 2
-            ), invoiced AS (
-                SELECT i.finance_profile_id::text AS account,
-                       CASE l.fee_type WHEN 'MONTHLY' THEN '4200' ELSE '4300' END AS account_code,
-                       SUM(l.base_amount) AS total
-                FROM invoice_items l
-                JOIN invoice i ON i.invoice_id = l.invoice_id
-                LEFT JOIN journal_entries ij ON ij.idempotency_key = %s
-                WHERE l.fee_type IS NOT NULL AND COALESCE(i.posting_date, ij.posting_date) < :postedBefore
+            ), earned AS (
+                SELECT e.finance_profile_id::text AS account,
+                       CASE e.fee_type WHEN 'MONTHLY' THEN '4200' ELSE '4300' END AS account_code,
+                       SUM(e.amount) AS total
+                FROM earned_fee e
+                WHERE e.posting_date < :postedBefore
                 GROUP BY 1, 2
             )
             SELECT 'account:' || account || ':' || account_code AS record_ref, NULLIF(account, 'none') AS billing_account,
                    COALESCE(v.total, 0) AS expected, COALESCE(l.balance, 0) AS actual,
-                   'Balance of ' || account_code || CASE account_code WHEN '4200' THEN ' Subscription Revenue is not the monthly'
-                       ELSE ' One-off Fee Revenue is not the one-off' END || ' fees on posted invoices' AS message
-            FROM ledger l FULL JOIN invoiced v USING (account, account_code)
+                   'Balance of ' || account_code || CASE account_code WHEN '4200' THEN ' Subscription Revenue is not the earned monthly'
+                       ELSE ' One-off Fee Revenue is not the earned one-off' END || ' fees' AS message
+            FROM ledger l FULL JOIN earned v USING (account, account_code)
             WHERE COALESCE(v.total, 0) <> COALESCE(l.balance, 0)
             ORDER BY record_ref
-            """.formatted(RecordChecks.INVOICE_JOURNAL_KEY);
+            """;
 
     private static final String ACCOUNTS = """
             SELECT f.finance_profile_id, COALESCE(f.bill_cycle_day, 1) AS bill_cycle_day

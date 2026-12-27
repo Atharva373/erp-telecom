@@ -47,9 +47,10 @@ class ProfitAndLossIntegrationTest extends ReportTestBase {
     @Test
     void aMonthHasItsFirstAndItsLastDay() {
         ProfitAndLossService.ProfitAndLoss january = report("2027-01-01", "2027-01-31");
-        assertThat(shown(january.revenue())).containsExactly("4200 100.00", "4300 50.00");
+        assertThat(shown(january.revenue())).containsExactly("4200 12.90");   // 1 to 4 January, the rest is December
+        assertThat(shown(report("2026-12-01", "2026-12-31").revenue())).containsExactly("4100 18.51", "4200 87.10", "4300 50.00");
         assertThat(shown(january.expenses())).containsExactly("5100 200.00");
-        assertThat(january.result()).isEqualByComparingTo("-50.00");
+        assertThat(january.result()).isEqualByComparingTo("-187.10");
     }
 
     @Test

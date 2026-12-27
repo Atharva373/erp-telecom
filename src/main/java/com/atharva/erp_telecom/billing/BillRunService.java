@@ -9,7 +9,6 @@ import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
-import com.atharva.erp_telecom.finance.persistence.repository.InvoiceItemRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.TaxRepository;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
@@ -41,8 +40,8 @@ import java.util.Optional;
  * <ol>
  *   <li>Post invoices an earlier run left in ISSUED (crash recovery).</li>
  *   <li>For each billing account whose cycle closes on the run date, in its own try/catch:
- *       in transaction A collect the fees that are due and the unbilled usage, save the invoice as
- *       ISSUED and mark its usage BILLED.</li>
+ *       in transaction A book the fees that are earned by now, collect the fees that are due and the unbilled
+ *       usage, save the invoice as ISSUED and mark its usage BILLED.</li>
  *   <li>Post the INVOICE_GENERATED journal outside any transaction (ADR 0001).</li>
  *   <li>In transaction B, set the invoice to POSTED with its journal id.</li>
  * </ol>
@@ -60,8 +59,8 @@ public class BillRunService {
     private final BillingAccountRepository billingAccounts;
     private final MediatedUsageRepository usage;
     private final InvoiceRepository invoices;
-    private final InvoiceItemRepository invoiceLines;
     private final FeeService fees;
+    private final EarnedFeeService earnedFees;
     private final TaxRepository taxes;
     private final CompanyRepository companies;
     private final InvoiceNumberGenerator invoiceNumbers;
@@ -74,16 +73,16 @@ public class BillRunService {
     private final ZoneId ledgerZone;
 
     public BillRunService(BillingAccountRepository billingAccounts, MediatedUsageRepository usage,
-                          InvoiceRepository invoices, InvoiceItemRepository invoiceLines,
-                          FeeService fees, TaxRepository taxes, CompanyRepository companies,
+                          InvoiceRepository invoices, FeeService fees, EarnedFeeService earnedFees,
+                          TaxRepository taxes, CompanyRepository companies,
                           InvoiceNumberGenerator invoiceNumbers, AccountingService accountingService,
                           PostingDateRule postingDateRule, PaymentAllocationRepository allocations, MatchingService matching,
                           TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
         this.billingAccounts = billingAccounts;
         this.usage = usage;
         this.invoices = invoices;
-        this.invoiceLines = invoiceLines;
         this.fees = fees;
+        this.earnedFees = earnedFees;
         this.taxes = taxes;
         this.companies = companies;
         this.invoiceNumbers = invoiceNumbers;
@@ -169,6 +168,8 @@ public class BillRunService {
 
         try {
             return tx.execute(status -> {
+                // First: the invoice takes its fees out of Unbilled Receivables, and settles what is earned.
+                earnedFees.earn(accountId, cycle.end());
                 List<InvoiceFee> dueFees = fees.due(account, cycle.end());
                 // Usage on or before the cycle end, in the ledger time zone: strictly before the next day starts.
                 var usedBefore = cycle.end().plusDays(1).atStartOfDay(ledgerZone).toInstant();
@@ -204,8 +205,6 @@ public class BillRunService {
                 .financeProfileId(String.valueOf(invoice.getFinanceProfileId()))
                 .invoiceId(invoice.getInvoiceId())
                 .amount(invoice.getSubTotal())
-                .monthlyFeeAmount(invoiceLines.sumOfFees(invoice.getInvoiceId(), FeeType.MONTHLY))
-                .oneOffFeeAmount(invoiceLines.sumOfFees(invoice.getInvoiceId(), FeeType.ONE_OFF))
                 .cgstAmount(zeroIfNull(invoice.getCgstAmount()))
                 .sgstAmount(zeroIfNull(invoice.getSgstAmount()))
                 .igstAmount(zeroIfNull(invoice.getIgstAmount()))

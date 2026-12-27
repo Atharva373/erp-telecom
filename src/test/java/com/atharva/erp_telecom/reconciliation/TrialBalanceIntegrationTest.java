@@ -1,6 +1,7 @@
 package com.atharva.erp_telecom.reconciliation;
 
 import com.atharva.erp_telecom.reports.TrialBalanceService;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -22,6 +23,12 @@ class TrialBalanceIntegrationTest extends FeeTestBase {
     @Autowired MockMvc mvc;
     @Autowired TrialBalanceService service;
 
+    @BeforeAll
+    void oneSubscriptionWithFees() {
+        subscription(150, 5, "2026-12-31", "100.00", "50.00");
+        bill("2027-01-04");
+    }
+
     private List<String> on(String day) {
         TrialBalanceService.TrialBalance report = service.trialBalance("PHOTON_MH", LocalDate.parse(day));
         assertThat(report.balanced()).isTrue();
@@ -30,17 +37,15 @@ class TrialBalanceIntegrationTest extends FeeTestBase {
 
     @Test
     void everyAccountHasItsBalanceOnThatDay() {
-        subscription(150, 5, "2026-12-05", "100.00", "50.00");
-        bill("2027-01-04");
-
         assertThat(on("2026-12-09")).isEmpty();
         // Two calls of 18.50 on the invoice of 31 December, and one of 0.01 that came after it
         assertThat(on("2026-12-30")).containsExactly("1150 18.51 0.00", "4100 0.00 18.51");
-        List<String> december = List.of("1100 21.83 0.00", "1150 0.01 0.00", "2210 0.00 1.67", "2220 0.00 1.66", "4100 0.00 18.51");
+        List<String> december = List.of("1100 21.83 0.00", "1150 53.24 0.00", "2210 0.00 1.67", "2220 0.00 1.66",
+                "4100 0.00 18.51", "4200 0.00 3.23", "4300 0.00 50.00");   // the first of 31 days is earned
         assertThat(on("2026-12-31")).isEqualTo(december);
         assertThat(on("2027-01-03")).isEqualTo(december);
-        assertThat(on("2027-01-04")).containsExactly("1100 198.83 0.00", "1150 0.01 0.00", "2210 0.00 1.67", "2220 0.00 1.66",
-                "2230 0.00 27.00", "4100 0.00 18.51", "4200 0.00 100.00", "4300 0.00 50.00");
+        assertThat(on("2027-01-04")).containsExactly("1100 99.86 0.00", "1150 0.01 0.00", "2210 0.00 1.67", "2220 0.00 1.66",
+                "2230 0.00 11.90", "4100 0.00 18.51", "4200 0.00 16.13", "4300 0.00 50.00");
     }
 
     @Test
@@ -53,7 +58,7 @@ class TrialBalanceIntegrationTest extends FeeTestBase {
                 .andExpect(jsonPath("$.header.status").value("PROVISIONAL"))
                 .andExpect(jsonPath("$.header.openPeriods[0]").value("2026-12"))
                 .andExpect(jsonPath("$.accounts[0].accountName").value("Accounts Receivable"))
-                .andExpect(jsonPath("$.totalDebit").value(21.84)).andExpect(jsonPath("$.totalCredit").value(21.84));
+                .andExpect(jsonPath("$.totalDebit").value(75.07)).andExpect(jsonPath("$.totalCredit").value(75.07));
         // Closed is not enough, because it can be opened again
         for (String status : List.of("CLOSED", "LOCKED")) {
             jdbc.update("UPDATE posting_periods SET status = ? WHERE id = 1", status);

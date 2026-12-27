@@ -9,10 +9,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * An invoice was issued: DR Accounts Receivable (amount + GST), CR Unbilled Receivables (usage),
- * CR Subscription Revenue (monthly fees), CR One-off Fee Revenue, CR CGST/SGST or IGST output.
- * Usage has no revenue line: its revenue was booked by UNBILLED_REVENUE_ACCRUED when it was rated
- * (KDD-25). A fee was never booked before, so it becomes revenue here.
+ * An invoice was issued: DR Accounts Receivable (amount + GST), CR Unbilled Receivables (amount),
+ * CR CGST/SGST or IGST output. There is no revenue line: usage became revenue when it was rated
+ * (KDD-25), and fees by the days of service (EarnedFeesAccountingEvent).
  * Ledger key: companyCode:INVOICE_GENERATED:BILLRUN:invoiceNumber.
  */
 @Getter
@@ -30,12 +29,6 @@ public class UsageInvoiceAccountingEvent implements AccountingEvent {
     private final Long invoiceId;
     /** Taxable subtotal: usage and fees. */
     private final BigDecimal amount;
-    /** The part of amount that is monthly fees. */
-    @Builder.Default
-    private final BigDecimal monthlyFeeAmount = BigDecimal.ZERO;
-    /** The part of amount that is one-off fees. */
-    @Builder.Default
-    private final BigDecimal oneOffFeeAmount = BigDecimal.ZERO;
     private final BigDecimal cgstAmount;
     private final BigDecimal sgstAmount;
     private final BigDecimal igstAmount;
@@ -44,11 +37,6 @@ public class UsageInvoiceAccountingEvent implements AccountingEvent {
 
     public String getSourceSystem() {
         return SOURCE_SYSTEM;
-    }
-
-    /** What moves out of Unbilled Receivables. */
-    public BigDecimal getUsageAmount() {
-        return amount.subtract(monthlyFeeAmount).subtract(oneOffFeeAmount);
     }
 
     public BigDecimal getTaxAmount() {

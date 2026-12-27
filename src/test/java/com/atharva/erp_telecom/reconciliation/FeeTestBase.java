@@ -43,6 +43,15 @@ abstract class FeeTestBase extends ReconciliationTestBase {
                        (3, 1, 2027, 2, 'OPEN', '2027-02-01 00:00:00', '2027-02-28 23:59:59', NOW())""");
     }
 
+    /** For subscriptions that start in 2026 before December, because fees are booked in the month of the service. */
+    void openPeriodsFromMarch() {
+        jdbc.update("""
+                INSERT INTO posting_periods (id, company_id, fiscal_year, posting_period, status, period_start, period_end, created_on)
+                SELECT m + 1, 1, 2026, m, 'OPEN', make_timestamp(2026, m, 1, 0, 0, 0),
+                       make_timestamp(2026, m, 1, 23, 59, 59) + INTERVAL '1 month' - INTERVAL '1 day', NOW()
+                FROM generate_series(3, 11) m""");
+    }
+
     /**
      * Subscription, plan and billing account with the same id, in service from a day on. The subscriber id is S-id.
      */
@@ -98,6 +107,13 @@ abstract class FeeTestBase extends ReconciliationTestBase {
                 SELECT l.account_code || ' ' || l.entry_type || ' ' || l.amount
                 FROM journal_entry_lines l JOIN invoice i ON i.journal_entry_id = l.journal_entry_id
                 WHERE i.invoice_number = ? ORDER BY l.sort_order""", String.class, invoice);
+    }
+
+    /** What a subscription has earned, in the order it was booked: "what first..last amount on posting day". */
+    List<String> earned(long subscription) {
+        return jdbc.queryForList("""
+                SELECT fee_type || ' ' || first_day || '..' || last_day || ' ' || amount || ' on ' || CAST(posting_date AS date)
+                FROM earned_fee WHERE contract_id = ? ORDER BY id""", String.class, subscription);
     }
 
     List<String> findings(String asOf) {

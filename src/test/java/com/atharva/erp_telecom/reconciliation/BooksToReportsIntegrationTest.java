@@ -81,8 +81,8 @@ class BooksToReportsIntegrationTest extends CustomerJourneyTestBase {
                 .andExpect(jsonPath("$.lines[2].description").value("Rent for January"))
                 .andExpect(jsonPath("$.lines[2].balance").value(9200.0));
         report("profit-and-loss", "from", "2027-01-01", "to", "2027-01-31")
-                .andExpect(jsonPath("$.totalRevenue").value(1138.03)).andExpect(jsonPath("$.totalExpenses").value(2000.0))
-                .andExpect(jsonPath("$.result").value(-861.97));
+                .andExpect(jsonPath("$.totalRevenue").value(103.09)).andExpect(jsonPath("$.totalExpenses").value(2000.0))
+                .andExpect(jsonPath("$.result").value(-1896.91));
         report("profit-and-loss", "to", "2027-01-31").andExpect(jsonPath("$.result").value(-852.97));
 
         report("balance-sheet", "asOf", "2027-01-31")

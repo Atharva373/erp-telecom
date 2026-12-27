@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.billing;
 
+import com.atharva.erp_telecom.accounting.domain.event.EarnedFeesAccountingEvent;
 import com.atharva.erp_telecom.accounting.domain.event.UsageInvoiceAccountingEvent;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
@@ -45,41 +46,49 @@ class InvoiceJournalIntegrationTest {
 
     @BeforeAll
     void upgradeADatabaseFromBeforeSlice7() throws Exception {
-        jdbc.update("DELETE FROM posting_rule_lines WHERE amount_expression LIKE '%FEE%'");
-        jdbc.update("UPDATE posting_rule_lines SET amount_expression = '#AMOUNT' WHERE amount_expression = '#USAGE_AMOUNT'");
+        jdbc.update("DELETE FROM posting_rule_lines WHERE posting_rule_id IN (5, 6)");
+        jdbc.update("DELETE FROM posting_rules WHERE event_type IN ('REVENUE_RECOGNIZED_SUBSCRIPTION', 'REVENUE_REVERSAL')");
         jdbc.update("DELETE FROM chart_of_accounts WHERE account_code IN ('4200', '4300')");
         jdbc.execute(Files.readString(Path.of("docs/demo/slice6-upgrade.sql")));
         String upgrade = Files.readString(Path.of("docs/demo/slice7-upgrade.sql"));
         jdbc.execute(upgrade);
         jdbc.execute(upgrade);   // a second time changes nothing
+        String slice10 = Files.readString(Path.of("docs/demo/slice10-upgrade.sql"));
+        jdbc.execute(slice10);
+        jdbc.execute(slice10);
+        jdbc.execute(upgrade);   // and it does not undo a later one
     }
 
-    private List<String> journal(String invoice, String amount, String monthly, String oneOff, String igst) {
+    private List<String> journal(String invoice, String amount, String igst) {
         JournalEntryEntity journal = accounting.process(UsageInvoiceAccountingEvent.builder()
                 .sourceTransactionId("BILLRUN:" + invoice).companyCode("PHOTON_MH").currencyCode("INR")
                 .financeProfileId("11").invoiceId(1L)
-                .amount(new BigDecimal(amount)).monthlyFeeAmount(new BigDecimal(monthly)).oneOffFeeAmount(new BigDecimal(oneOff))
+                .amount(new BigDecimal(amount))
                 .cgstAmount(BigDecimal.ZERO).sgstAmount(BigDecimal.ZERO).igstAmount(new BigDecimal(igst))
                 .postingDate(LocalDateTime.parse("2026-12-31T23:59:59")).build()).journal();
+        return lines(journal);
+    }
+
+    private List<String> lines(JournalEntryEntity journal) {
         return jdbc.queryForList("SELECT account_code || ' ' || entry_type || ' ' || amount FROM journal_entry_lines "
                 + "WHERE journal_entry_id = ? ORDER BY sort_order", String.class, journal.getId());
     }
 
     @Test
-    void feesBecomeRevenueAndUsageLeavesUnbilled() {
-        assertThat(journal("BOTH", "847.03", "338.03", "500.00", "152.47")).containsExactly("1100 DEBIT 999.50",
-                "1150 CREDIT 9.00", "4200 CREDIT 338.03", "4300 CREDIT 500.00", "2230 CREDIT 152.47");
+    void usageAndFeesLeaveUnbilledAndAreNotRevenueAgain() {
+        assertThat(journal("BOTH", "847.03", "152.47")).containsExactly("1100 DEBIT 999.50", "1150 CREDIT 847.03", "2230 CREDIT 152.47");
     }
 
     @Test
-    void anInvoiceWithOnlyUsageIsPostedAsBefore() {
-        assertThat(journal("USAGE", "12.50", "0", "0", "2.25"))
-                .containsExactly("1100 DEBIT 14.75", "1150 CREDIT 12.50", "2230 CREDIT 2.25");
+    void earnedFeesBecomeRevenueAndCanBeTakenBack() {
+        assertThat(earned("338.03", "500.00", false)).containsExactly("1150 DEBIT 838.03", "4200 CREDIT 338.03", "4300 CREDIT 500.00");
+        assertThat(earned("96.58", "0", true)).containsExactly("4200 DEBIT 96.58", "1150 CREDIT 96.58");
     }
 
-    @Test
-    void anInvoiceWithOnlyAFeeDoesNotTouchUnbilled() {
-        assertThat(journal("FEE", "499.00", "499.00", "0", "89.82"))
-                .containsExactly("1100 DEBIT 588.82", "4200 CREDIT 499.00", "2230 CREDIT 89.82");
+    private List<String> earned(String monthly, String oneOff, boolean takenBack) {
+        return lines(accounting.process(EarnedFeesAccountingEvent.builder().billingAccountId(11L).number(1)
+                .companyCode("PHOTON_MH").currencyCode("INR").monthlyFeeAmount(new BigDecimal(monthly))
+                .oneOffFeeAmount(new BigDecimal(oneOff)).takenBack(takenBack)
+                .postingDate(LocalDateTime.parse("2026-12-31T23:59:59")).build()).journal());
     }
 }

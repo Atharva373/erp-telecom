@@ -53,8 +53,9 @@ class FeeBillingIntegrationTest extends FeeTestBase {
         String first = bill("2027-01-04");
         assertThat(lines(first)).containsExactly("ONE_OFF 2026-12-15..2026-12-15 500.00",
                 "MONTHLY 2026-12-15..2027-01-04 338.03", "VOICE 9.00");
-        assertThat(journal(first)).containsExactly("1100 DEBIT 999.50", "1150 CREDIT 9.00", "4200 CREDIT 338.03",
-                "4300 CREDIT 500.00", "2230 CREDIT 152.47");
+        assertThat(journal(first)).containsExactly("1100 DEBIT 999.50", "1150 CREDIT 847.03", "2230 CREDIT 152.47");
+        assertThat(earned(20)).containsExactly("ONE_OFF 2026-12-15..2026-12-15 500.00 on 2026-12-15",
+                "MONTHLY 2026-12-15..2026-12-31 273.65 on 2026-12-31", "MONTHLY 2027-01-01..2027-01-04 64.38 on 2027-01-04");
         mvc.perform(get("/dev/billing/invoices/" + first)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalAmount").value(999.5))
                 .andExpect(jsonPath("$.lines[1].feeType").value("MONTHLY"))
@@ -68,13 +69,14 @@ class FeeBillingIntegrationTest extends FeeTestBase {
 
         String second = bill("2027-02-04");   // no usage this time
         assertThat(lines(second)).containsExactly("MONTHLY 2027-01-05..2027-02-04 499.00");
-        assertThat(journal(second)).containsExactly("1100 DEBIT 588.82", "4200 CREDIT 499.00", "2230 CREDIT 89.82");
+        assertThat(journal(second)).containsExactly("1100 DEBIT 588.82", "1150 CREDIT 499.00", "2230 CREDIT 89.82");
         // The test base leaves one call, "late", without an invoice on purpose.
         assertThat(findings("2027-02-04")).allMatch(f -> f.startsWith("C6 usage:SW1:late "));
     }
 
     @Test
     void daysThatWereNeverChargedAreOnTheNextInvoiceUpToTheEndOfService() {
+        openPeriodsFromMarch();
         subscription(21, 7, "2026-11-28", "310.00", null);
         subscriptionOn(21, 22, "2026-12-07", "620.00", null);
         jdbc.update("UPDATE contracts SET contract_status = 'TERMINATED', contract_end_date = '2026-12-10' WHERE contract_id = 21");
@@ -105,6 +107,7 @@ class FeeBillingIntegrationTest extends FeeTestBase {
         }
         assertThat(created).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM invoice_items WHERE contract_id = 23", Long.class)).isEqualTo(2);
+        assertThat(earned(23)).hasSize(3);
     }
 
     @Test
@@ -116,22 +119,22 @@ class FeeBillingIntegrationTest extends FeeTestBase {
         jdbc.update("UPDATE invoice SET status = 'ISSUED', journal_entry_id = NULL, posting_date = NULL WHERE invoice_number = ?", invoice);
 
         assertThat(billRun.run(LocalDate.parse("2027-01-10")).resumed()).isEqualTo(1);
-        assertThat(journal(invoice)).containsExactly("1100 DEBIT 177.00", "4200 CREDIT 100.00", "4300 CREDIT 50.00", "2230 CREDIT 27.00");
+        assertThat(journal(invoice)).containsExactly("1100 DEBIT 177.00", "1150 CREDIT 150.00", "2230 CREDIT 27.00");
     }
 
     @Test
     void withTheOldPostingRuleNothingIsInvoicedAndTheNextRunCatchesUp() {
         subscription(25, 13, "2026-12-13", "100.00", null);
         call(25, "s25", "60", "2026-12-20");
-        jdbc.update("UPDATE posting_rule_lines SET amount_expression = '#AMOUNT' WHERE amount_expression = '#USAGE_AMOUNT'");
+        jdbc.update("UPDATE posting_rule_lines SET amount_expression = '#AMOUNT - #MONTHLY_FEE_AMOUNT' WHERE id = 4");
         try {
             BillRunResult refused = billRun.run(LocalDate.parse("2027-01-12"));
             assertThat(refused.failed()).isEqualTo(1);
             assertThat(refused.invoicesCreated()).isZero();
         } finally {
-            jdbc.update("UPDATE posting_rule_lines SET amount_expression = '#USAGE_AMOUNT' "
-                    + "WHERE posting_rule_id = 2 AND account_id = 1");
+            jdbc.update("UPDATE posting_rule_lines SET amount_expression = '#AMOUNT' WHERE id = 4");
         }
+        assertThat(earned(25)).as("booked together with the invoice or not at all").isEmpty();
         assertThat(jdbc.queryForObject("SELECT status FROM mediated_usage WHERE source_event_id = 's25'", String.class)).isEqualTo("POSTED");
         assertThat(lines(bill("2027-01-12"))).containsExactly("MONTHLY 2026-12-13..2027-01-12 100.00", "VOICE 6.00");
     }

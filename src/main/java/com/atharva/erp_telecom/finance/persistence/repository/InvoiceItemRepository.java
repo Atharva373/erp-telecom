@@ -5,7 +5,6 @@ import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEnti
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -23,8 +22,4 @@ public interface InvoiceItemRepository extends JpaRepository<InvoiceItemEntity, 
         GROUP BY l.contractId, l.feeType
     """)
     List<ChargedFee> findChargedFees(List<Long> contractIds);
-
-    @Query("SELECT COALESCE(SUM(l.baseAmount), 0) FROM InvoiceItemEntity l "
-            + "WHERE l.invoiceEntity.invoiceId = :invoiceId AND l.feeType = :feeType")
-    BigDecimal sumOfFees(Long invoiceId, FeeType feeType);
 }

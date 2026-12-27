@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.reconciliation;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -14,6 +15,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FeeChecksIntegrationTest extends FeeTestBase {
 
     @Autowired ReconciliationService reconciliation;
+
+    @BeforeAll
+    void earlierMonths() {
+        openPeriodsFromMarch();
+    }
 
     /** Findings of the two fee checks about one subscription and its billing account, which have the same id. */
     private List<String> about(long id, String asOf) {
@@ -64,8 +70,9 @@ class FeeChecksIntegrationTest extends FeeTestBase {
         bill("2027-01-06");
         breakLine(52, "first_day = '2026-12-08', base_amount = 300");
         assertThat(about(52, "2027-01-20")).containsExactly(
-                "C10 subscription:C-52 1 day(s) in service up to 2027-01-06 have no monthly fee",
-                "C11 account:52:4200 Balance of 4200 Subscription Revenue is not the monthly fees on posted invoices");
+                "C10 subscription:C-52 1 day(s) in service up to 2027-01-06 have no monthly fee");
+        assertThat(findings("2027-01-20")).contains(
+                "C9 account:52 Balance of 1150 Unbilled Receivables is not the unbilled usage and fees");
     }
 
     @Test
@@ -73,10 +80,22 @@ class FeeChecksIntegrationTest extends FeeTestBase {
         subscription(53, 9, "2026-12-09", "310.00", null);
         String line = bill("2027-01-08") + "-1";
         breakLine(53, "base_amount = 309.99");
-        assertThat(about(53, "2027-01-20").get(0)).isEqualTo("C11 account:53:4200 Balance of 4200 Subscription Revenue "
-                + "is not the monthly fees on posted invoices");
         assertThat(findings("2027-01-20")).contains("C10 invoice-line:" + line
                 + " Not the amount of the plan for 2026-12-09 to 2027-01-08");
+    }
+
+    @Test
+    void anEarnedFeeWithAnotherAmountIsFound() {
+        subscription(61, 22, "2026-12-22", "310.00", "50.00");
+        bill("2027-01-21");
+        assertThat(about(61, "2027-01-22")).isEmpty();
+        jdbc.update("UPDATE earned_fee SET amount = amount + 1 WHERE contract_id = 61 AND first_day = '2027-01-01'");
+        assertThat(about(61, "2026-12-31")).isEmpty();
+        assertThat(about(61, "2027-01-22")).containsExactly(
+                "C11 account:61:4200 Balance of 4200 Subscription Revenue is not the earned monthly fees");
+        jdbc.update("UPDATE earned_fee SET amount = 40 WHERE contract_id = 61 AND fee_type = 'ONE_OFF'");
+        assertThat(about(61, "2026-12-31")).containsExactly(
+                "C11 account:61:4300 Balance of 4300 One-off Fee Revenue is not the earned one-off fees");
     }
 
     @Test

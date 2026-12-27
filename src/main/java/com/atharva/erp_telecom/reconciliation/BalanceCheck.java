@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Check C9: per billing account, the balance of 1150 Unbilled Receivables must equal the usage that is
- * not invoiced yet. It adds up journal lines, which no record check reads, so it also catches journals
+ * Check C9: per billing account, the balance of 1150 Unbilled Receivables must equal the usage and the
+ * earned fees that are not invoiced yet. It adds up journal lines, which no record check reads, so it also catches journals
  * those checks never look at, such as a manual entry (KDD-40).
  */
 @Component
@@ -45,6 +45,15 @@ public class BalanceCheck {
                 UNION ALL
                 SELECT c.finance_profile_id::text, c.amount, c.posting_date
                 FROM credit_note c
+                UNION ALL
+                SELECT e.finance_profile_id::text, e.amount, e.posting_date
+                FROM earned_fee e
+                UNION ALL
+                SELECT i.finance_profile_id::text, -l.base_amount, COALESCE(i.posting_date, ij.posting_date)
+                FROM invoice_items l
+                JOIN invoice i ON i.invoice_id = l.invoice_id
+                LEFT JOIN journal_entries ij ON ij.idempotency_key = %s
+                WHERE l.fee_type IS NOT NULL
             ), unbilled AS (
                 SELECT account, SUM(amount) AS total
                 FROM movement
@@ -53,11 +62,12 @@ public class BalanceCheck {
             )
             SELECT 'account:' || account AS record_ref, NULLIF(account, 'none') AS billing_account,
                    COALESCE(u.total, 0) AS expected, COALESCE(l.balance, 0) AS actual,
-                   'Balance of 1150 Unbilled Receivables is not the unbilled usage' AS message
+                   'Balance of 1150 Unbilled Receivables is not the unbilled usage and fees' AS message
             FROM ledger l FULL JOIN unbilled u USING (account)
             WHERE COALESCE(u.total, 0) <> COALESCE(l.balance, 0)
             ORDER BY account
-            """.formatted(RecordChecks.USAGE_JOURNAL_KEY, RecordChecks.INVOICE_JOURNAL_KEY);
+            """.formatted(RecordChecks.USAGE_JOURNAL_KEY, RecordChecks.INVOICE_JOURNAL_KEY,
+                    RecordChecks.INVOICE_JOURNAL_KEY);
 
     private final NamedParameterJdbcTemplate jdbc;
 
