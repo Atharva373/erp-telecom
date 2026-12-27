@@ -71,7 +71,9 @@ class FeeBillingIntegrationTest extends FeeTestBase {
         assertThat(lines(second)).containsExactly("MONTHLY 2027-01-05..2027-02-04 499.00");
         assertThat(journal(second)).containsExactly("1100 DEBIT 588.82", "1150 CREDIT 499.00", "2230 CREDIT 89.82");
         // The test base leaves one call, "late", without an invoice on purpose.
-        assertThat(findings("2027-02-04")).allMatch(f -> f.startsWith("C6 usage:SW1:late "));
+        // C16 finds other subscriptions of this class, because nobody books their month end.
+        assertThat(findings("2027-02-04")).allMatch(f -> f.startsWith("C6 usage:SW1:late ")
+                || f.startsWith("C16") && !f.contains("C-20:"));
     }
 
     @Test

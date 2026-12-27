@@ -65,3 +65,6 @@ BEGIN
         END IF;
     END IF;
 END $$;
+
+-- Step 6: check C16 is a new value.
+ALTER TABLE reconciliation_finding DROP CONSTRAINT IF EXISTS reconciliation_finding_check_code_check;

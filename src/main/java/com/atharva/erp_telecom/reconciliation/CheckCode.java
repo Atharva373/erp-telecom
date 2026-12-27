@@ -1,8 +1,8 @@
 package com.atharva.erp_telecom.reconciliation;
 
 /**
- * The nine checks of the slice 3 design, in the order money flows, the two for fees of slice 7
- * the three for payments of slice 8 and the one for the ledger itself of slice 9.
+ * The nine checks of the slice 3 design, in the order money flows, the two for fees of slice 7, the three for
+ * payments of slice 8, the one for the ledger itself of slice 9 and the one for earned fees of slice 10.
  */
 public enum CheckCode {
     C1_REJECTED_USAGE(Severity.ERROR),
@@ -19,7 +19,8 @@ public enum CheckCode {
     C12_PAYMENT_JOURNAL(Severity.ERROR),
     C13_RECEIVABLES_BALANCE(Severity.ERROR),
     C14_PAYMENT_USE(Severity.ERROR),
-    C15_LEDGER(Severity.ERROR);
+    C15_LEDGER(Severity.ERROR),
+    C16_EARNED_FEES(Severity.ERROR);
 
     private final Severity severity;
 

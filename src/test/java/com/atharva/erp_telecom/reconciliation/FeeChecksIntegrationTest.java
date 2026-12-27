@@ -1,20 +1,23 @@
 package com.atharva.erp_telecom.reconciliation;
 
+import com.atharva.erp_telecom.billing.EarnedFeeService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Slice 7 step 5: checks C10 and C11. Each test breaks one thing and expects exactly the finding for it. */
+/** Checks C10 and C11 of slice 7, and C16 of slice 10. Each test breaks one thing and expects exactly the finding for it. */
 class FeeChecksIntegrationTest extends FeeTestBase {
 
     @Autowired ReconciliationService reconciliation;
+    @Autowired EarnedFeeService earnedFees;
 
     @BeforeAll
     void earlierMonths() {
@@ -25,6 +28,15 @@ class FeeChecksIntegrationTest extends FeeTestBase {
     private List<String> about(long id, String asOf) {
         return findings(asOf).stream().filter(f -> f.startsWith("C10") || f.startsWith("C11"))
                 .filter(f -> f.contains("C-" + id) || f.contains("account:" + id + ":")).toList();
+    }
+
+    /** The same for C16. */
+    private List<String> aboutRevenue(long id, String asOf) {
+        return findings(asOf).stream().filter(f -> f.startsWith("C16") && f.contains("C-" + id + ":")).toList();
+    }
+
+    private void earn(long account, String upTo) {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> earnedFees.earn(account, LocalDate.parse(upTo)));
     }
 
     private void breakLine(long subscription, String change) {
@@ -45,6 +57,11 @@ class FeeChecksIntegrationTest extends FeeTestBase {
         assertThat(billRun.run(cycleEnd).failed()).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM invoice_items WHERE contract_id = ?", Long.class, id)).isGreaterThan(10);
         assertThat(about(id, cycleEnd.plusDays(2).toString())).isEmpty();
+        // The revenue is right at the end of every month, not only at the end
+        for (int month = 4; month <= 12; month++) {
+            assertThat(aboutRevenue(id, LocalDate.of(2026, month, 2).toString())).as("month before " + month).isEmpty();
+        }
+        assertThat(aboutRevenue(id, cycleEnd.plusDays(2).toString())).isEmpty();
     }
 
     @Test
@@ -96,6 +113,47 @@ class FeeChecksIntegrationTest extends FeeTestBase {
         jdbc.update("UPDATE earned_fee SET amount = 40 WHERE contract_id = 61 AND fee_type = 'ONE_OFF'");
         assertThat(about(61, "2026-12-31")).containsExactly(
                 "C11 account:61:4300 Balance of 4300 One-off Fee Revenue is not the earned one-off fees");
+    }
+
+    @Test
+    void aMonthWithoutItsRevenueIsFound() {
+        subscription(62, 23, "2026-12-23", "310.00", "50.00");
+        assertThat(aboutRevenue(62, "2027-01-01")).isEmpty();       // the run may still come
+        assertThat(aboutRevenue(62, "2027-01-02")).containsExactly(
+                "C16 subscription:C-62:earned:MONTHLY Fees earned up to 2026-12-31 are not all booked as revenue",
+                "C16 subscription:C-62:earned:ONE_OFF Fees earned up to 2026-12-31 are not all booked as revenue");
+        earn(62, "2026-12-31");
+        assertThat(aboutRevenue(62, "2027-01-02")).isEmpty();
+        jdbc.update("UPDATE contracts SET contract_status = 'TERMINATED', contract_end_date = '2026-12-30' WHERE contract_id = 62");
+        assertThat(aboutRevenue(62, "2027-01-02")).containsExactly("C16 subscription:C-62:earned:MONTHLY "
+                + "More fees are booked as revenue than were earned up to 2026-12-31");
+        earn(62, "2026-12-31");
+        assertThat(aboutRevenue(62, "2027-01-02")).isEmpty();
+    }
+
+    @Test
+    void revenueInTheWrongMonthIsFoundAlsoWhenTheTotalIsRight() {
+        subscription(63, 24, "2026-12-24", "310.00", null);
+        String line = bill("2027-01-23") + "-1";
+        jdbc.update("UPDATE earned_fee SET amount = amount - 10 WHERE contract_id = 63 AND first_day = '2026-12-24'");
+        assertThat(findings("2027-01-23")).contains(
+                "C16 subscription:C-63:earned:MONTHLY Fees earned up to 2026-12-31 are not all booked as revenue",
+                "C16 invoice-line:" + line + ":earned The revenue for 2026-12-24 to 2027-01-23 is not the fee on the invoice");
+        jdbc.update("UPDATE earned_fee SET amount = amount + 10 WHERE contract_id = 63 AND first_day = '2027-01-01'");
+        assertThat(findings("2027-01-23")).noneMatch(f -> f.contains(line));
+        assertThat(aboutRevenue(63, "2027-01-23")).hasSize(1);
+    }
+
+    /** What slice10-upgrade.sql makes of an earlier invoice: one row for the whole line. */
+    @Test
+    void anInvoiceFromBeforeSlice10IsNoFinding() {
+        subscription(64, 26, "2026-12-26", "310.00", null);
+        bill("2027-01-25");
+        jdbc.update("UPDATE earned_fee SET amount = 0 WHERE contract_id = 64 AND first_day = '2027-01-01'");
+        jdbc.update("UPDATE earned_fee SET last_day = '2027-01-25', amount = 310 WHERE contract_id = 64 AND first_day = '2026-12-26'");
+        assertThat(aboutRevenue(64, "2027-01-25")).isEmpty();
+        earn(64, "2027-01-31");
+        assertThat(aboutRevenue(64, "2027-02-02")).isEmpty();
     }
 
     @Test

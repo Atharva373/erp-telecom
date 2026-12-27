@@ -11,9 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Checks C10 and C11, for the fees of slice 7. C10 works out in SQL what every subscription should have been charged
+ * Checks C10 and C11, for the fees of slice 7, and C16, for the month in which they are revenue. C10 works out in SQL what every subscription should have been charged
  * and does not use FeeCalculator, so a mistake there is found here. C11 compares the two fee revenue accounts with
- * the earned fees, like C9 does for usage.
+ * the earned fees, like C9 does for usage. C16 works out in SQL what every subscription earned up to the last month
+ * end, and does not use EarnedFeeCalculator.
  */
 @Component
 @RequiredArgsConstructor
@@ -128,6 +129,53 @@ public class FeeChecks {
             ORDER BY record_ref
             """;
 
+    // service: the days of every subscription up to the last month end that should be booked by now.
+    // Fees that were invoiced before slice 10 have one row for the whole invoice line. While such a row is longer
+    // than the month end, it cannot be compared; the second part still compares it with its line.
+    private static final String C16 = """
+            WITH service AS (
+                SELECT c.contract_id, c.contract_start_date AS first_day,
+                       LEAST(COALESCE(c.contract_end_date, CAST(:monthEnd AS date)), CAST(:monthEnd AS date)) AS last_day, f.bill_cycle_day AS bill_day,
+                       COALESCE(p.recurring_charge, 0) AS monthly_fee, COALESCE(p.one_off_charge, 0) AS one_off_fee
+                FROM contracts c
+                JOIN charge_plan p ON p.charge_plan_id = c.charge_plan_id
+                JOIN finance_profile f ON f.finance_profile_id = c.finance_profile_id
+                WHERE c.contract_status IN ('ACTIVE', 'TERMINATED') AND f.bill_cycle_day IS NOT NULL
+                  AND c.contract_start_date <= CAST(:monthEnd AS date)
+            ), earned AS (
+                SELECT s.contract_id, 'MONTHLY' AS fee_type, SUM(ROUND(s.monthly_fee
+                           * (LEAST(s.last_day, cycle.next_first - 1) - GREATEST(s.first_day, cycle.first_day) + 1)
+                           / (cycle.next_first - cycle.first_day), 2)) AS total
+                FROM service s
+                JOIN LATERAL (%s) cycle ON cycle.first_day <= s.last_day AND cycle.next_first > s.first_day
+                GROUP BY s.contract_id
+                UNION ALL
+                SELECT contract_id, 'ONE_OFF', one_off_fee FROM service
+            ), booked AS (
+                SELECT contract_id, fee_type, SUM(amount) AS total, MAX(last_day) AS last_day
+                FROM earned_fee WHERE first_day <= CAST(:monthEnd AS date)
+                GROUP BY contract_id, fee_type
+            )
+            SELECT 'subscription:' || COALESCE(c.contract_number, contract_id::text) || ':earned:' || fee_type AS record_ref,
+                   c.finance_profile_id::text AS billing_account, COALESCE(e.total, 0) AS expected, COALESCE(b.total, 0) AS actual,
+                   CASE WHEN COALESCE(b.total, 0) < COALESCE(e.total, 0) THEN 'Fees earned up to ' || CAST(:monthEnd AS date) || ' are not all booked as revenue'
+                        ELSE 'More fees are booked as revenue than were earned up to ' || CAST(:monthEnd AS date) END AS message
+            FROM earned e FULL JOIN booked b USING (contract_id, fee_type)
+            LEFT JOIN contracts c USING (contract_id)
+            WHERE COALESCE(e.total, 0) <> COALESCE(b.total, 0) AND (b.last_day IS NULL OR b.last_day <= CAST(:monthEnd AS date))
+            UNION ALL
+            SELECT 'invoice-line:' || l.invoice_item_number || ':earned', i.finance_profile_id::text, l.base_amount, b.total,
+                   'The revenue for ' || l.first_day || ' to ' || l.last_day || ' is not the fee on the invoice'
+            FROM invoice_items l
+            JOIN invoice i ON i.invoice_id = l.invoice_id
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(SUM(e.amount), 0) AS total FROM earned_fee e
+                WHERE e.contract_id = l.contract_id AND e.fee_type = l.fee_type AND e.first_day BETWEEN l.first_day AND l.last_day
+            ) b
+            WHERE l.fee_type IS NOT NULL AND i.cycle_end <= :asOf AND b.total <> l.base_amount
+            ORDER BY record_ref
+            """.formatted(cycles("s.bill_day", "s.first_day", "s.last_day"));
+
     private static final String ACCOUNTS = """
             SELECT f.finance_profile_id, COALESCE(f.bill_cycle_day, 1) AS bill_cycle_day
             FROM finance_profile f
@@ -148,6 +196,9 @@ public class FeeChecks {
                 .addValue("lastBilledDays", RecordChecks.sqlArray("date", lastBilledDays));
         List<Finding> findings = new ArrayList<>(RecordChecks.query(jdbc, CheckCode.C10_FEES, C10, params));
         findings.addAll(RecordChecks.query(jdbc, CheckCode.C11_FEE_REVENUE, C11, params));
+        // A calendar month is a bill cycle that starts on day 1, and gets the same days of grace.
+        params.addValue("monthEnd", Date.valueOf(RecordChecks.lastBilledDay(1, scope.asOf())));
+        findings.addAll(RecordChecks.query(jdbc, CheckCode.C16_EARNED_FEES, C16, params));
         return findings;
     }
 
