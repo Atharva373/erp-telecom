@@ -1,6 +1,7 @@
 package com.atharva.erp_telecom.salesorder.service;
 
 import com.atharva.erp_telecom.billing.FeeType;
+import com.atharva.erp_telecom.billing.ServiceDatesChanged;
 import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.OrderNotFoundException;
@@ -18,6 +19,7 @@ import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Order;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.OrderItem;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -46,6 +48,7 @@ public class SubscriptionService {
     private final MediatedUsageRepository usage;
     private final InvoiceItemRepository invoiceLines;
     private final Clock ledgerClock;
+    private final ApplicationEventPublisher events;
 
     /**
      * Makes one active subscription for every line of the order, or none at all. Safe to send twice: the order row
@@ -82,6 +85,7 @@ public class SubscriptionService {
         }
         order.setStatus(OrderStatus.ACTIVATED);
         order.setUpdatedBy(by);
+        events.publishEvent(new ServiceDatesChanged(order.getFinanceProfile().getFinanceProfileId()));
         return subscriptions;
     }
 
@@ -123,6 +127,7 @@ public class SubscriptionService {
         subscription.setContractEndDate(end);
         subscription.setDeactivationReason(request.reason());
         subscription.setUpdatedBy(by);
+        events.publishEvent(new ServiceDatesChanged(subscription.getFinanceProfile().getFinanceProfileId()));
         return subscription;
     }
 
