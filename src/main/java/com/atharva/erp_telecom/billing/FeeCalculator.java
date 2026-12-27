@@ -46,7 +46,7 @@ public final class FeeCalculator {
             while (!day.isAfter(last)) {
                 BillCycle cycle = BillCycle.containing(terms.billCycleDay(), day);
                 LocalDate until = cycle.end().isAfter(last) ? last : cycle.end();
-                BigDecimal amount = partOf(terms.monthlyFee(), days(day, until), days(cycle.start(), cycle.end()));
+                BigDecimal amount = monthly(terms.billCycleDay(), terms.monthlyFee(), day, until);
                 if (amount.signum() > 0) {   // one day of a very small fee can round to nothing
                     fees.add(new Fee(FeeType.MONTHLY, day, until, terms.monthlyFee(), amount));
                 }
@@ -56,8 +56,11 @@ public final class FeeCalculator {
         return fees;
     }
 
-    private static BigDecimal partOf(BigDecimal fee, long days, long cycleDays) {
-        return fee.multiply(BigDecimal.valueOf(days)).divide(BigDecimal.valueOf(cycleDays), 2, RoundingMode.HALF_UP);
+    /** The monthly fee for days of one bill cycle, both included. */
+    static BigDecimal monthly(int billCycleDay, BigDecimal fee, LocalDate first, LocalDate last) {
+        BillCycle cycle = BillCycle.containing(billCycleDay, first);
+        return fee.multiply(BigDecimal.valueOf(days(first, last)))
+                .divide(BigDecimal.valueOf(days(cycle.start(), cycle.end())), 2, RoundingMode.HALF_UP);
     }
 
     private static long days(LocalDate first, LocalDate last) {
