@@ -17,8 +17,8 @@ import java.util.List;
 public class ProfitAndLossService {
 
     /** Part of every report until revenue is spread over the days of service. */
-    static final String REVENUE_NOTE = "Usage counts on the day of use, and monthly and one-off fees on the invoice date. "
-            + "Days of service that are not invoiced yet are not in the revenue.";
+    static final String REVENUE_NOTE = "Usage counts on the day of use, monthly fees by the days of service and one-off fees on the first day. "
+            + "Monthly fees since the last month end are missing until the bill run or the revenue run books them.";
 
     private final LedgerReader ledger;
 

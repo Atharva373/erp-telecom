@@ -79,7 +79,7 @@ class ProfitAndLossIntegrationTest extends ReportTestBase {
         mvc.perform(get("/reports/profit-and-loss").param("companyCode", "PHOTON_MH")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.header.to").value("2027-02-20"))
                 .andExpect(jsonPath("$.totalRevenue").value(168.51)).andExpect(jsonPath("$.totalExpenses").value(224.0))
-                .andExpect(jsonPath("$.note").value(containsString("not invoiced yet")));
+                .andExpect(jsonPath("$.note").value(containsString("since the last month end")));
         mvc.perform(get("/reports/profit-and-loss").param("companyCode", "PHOTON_MH").param("from", "2027-03-01"))
                 .andExpect(status().isBadRequest());
     }

@@ -6,15 +6,24 @@ import com.atharva.erp_telecom.salesorder.dto.TerminationRequest;
 import com.atharva.erp_telecom.salesorder.service.SubscriptionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Slice 10 step 4: a start or end in a finished month corrects its revenue at once. Today is 20 February 2027. */
+@AutoConfigureMockMvc
 class EarnedFeeCorrectionIntegrationTest extends ReportTestBase {
 
+    @Autowired MockMvc mvc;
     @Autowired RevenueRunService revenueRun;
     @Autowired SubscriptionService subscriptions;
 
@@ -62,6 +71,25 @@ class EarnedFeeCorrectionIntegrationTest extends ReportTestBase {
         assertThat(lines(invoice)).containsExactly("MONTHLY 2027-01-05..2027-01-25 338.03");
         assertThat(earned(220)).hasSize(2);
         assertThat(findings("2027-02-04")).noneMatch(f -> f.contains(":220"));
+    }
+
+    @Test
+    @WithMockUser(roles = "AUDITOR")
+    void theListShowsEveryPartWithItsJournal() throws Exception {
+        subscription(225, 7, "2027-01-07", "310.00", "50.00");
+        earnUpTo("2027-01-31");
+        end(225, "2027-01-26");
+        Long journal = jdbc.queryForObject("SELECT MAX(journal_entry_id) FROM earned_fee WHERE contract_id = 225", Long.class);
+        mvc.perform(get("/subscriptions/225/earned-fees")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.subscriptionNumber").value("C-225"))
+                .andExpect(jsonPath("$.total").value(250.00))
+                .andExpect(jsonPath("$.parts.length()").value(3))
+                .andExpect(jsonPath("$.parts[2].feeType").value("MONTHLY"))
+                .andExpect(jsonPath("$.parts[2].lastDay").value("2027-01-26"))
+                .andExpect(jsonPath("$.parts[2].amount").value(-50.00))
+                .andExpect(jsonPath("$.parts[2].journalId").value(journal));
+        mvc.perform(get("/subscriptions/99999/earned-fees")).andExpect(status().isNotFound());
+        mvc.perform(get("/subscriptions/225/earned-fees").with(user("agent").roles("AGENT"))).andExpect(status().isForbidden());
     }
 
     @Test

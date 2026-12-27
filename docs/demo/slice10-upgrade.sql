@@ -50,3 +50,18 @@ WHERE l.fee_type IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM earned_fee e WHERE e.contract_id = l.contract_id AND e.fee_type = l.fee_type
                     AND e.first_day BETWEEN l.first_day AND l.last_day);
 COMMIT;
+
+-- Step 5: the table of the old revenue recognition, which nothing ever wrote to. It stays when it is not empty.
+DO $$
+DECLARE
+    used boolean;
+BEGIN
+    IF to_regclass('revenue_schedules') IS NOT NULL THEN
+        EXECUTE 'SELECT EXISTS (SELECT 1 FROM revenue_schedules)' INTO used;
+        IF used THEN
+            RAISE NOTICE 'revenue_schedules has rows and is kept';
+        ELSE
+            DROP TABLE revenue_schedules;
+        END IF;
+    END IF;
+END $$;

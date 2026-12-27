@@ -23,5 +23,7 @@ public interface EarnedFeeRepository extends JpaRepository<EarnedFeeEntity, Long
     """)
     List<Booked> findBooked(List<Long> contractIds, LocalDate day);
 
+    List<EarnedFeeEntity> findByContractIdOrderById(Long contractId);
+
     long countByFinanceProfileId(Long financeProfileId);
 }
