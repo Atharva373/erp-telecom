@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ import java.util.List;
     Idempotent: only inserts a role that is not there yet, so it is safe on every startup.
 */
 @Component
+@Order(1)
 public class RoleSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(RoleSeeder.class);

@@ -8,6 +8,7 @@ import com.atharva.erp_telecom.accounting.service.PeriodStateResolver;
 import com.atharva.erp_telecom.accounting.service.PostingPeriodPolicyService;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -16,13 +17,16 @@ public class PostingPeriodGuard {
 
     private final PostingPeriodPolicyService policyService;
     private final PeriodStateResolver stateResolver;
+    private final Clock ledgerClock;   // the same "now" as PostingDateRule, or the two could disagree
 
     public PostingPeriodGuard(
             PostingPeriodPolicyService policyService,
-            PeriodStateResolver stateResolver
+            PeriodStateResolver stateResolver,
+            Clock ledgerClock
     ) {
         this.policyService = policyService;
         this.stateResolver = stateResolver;
+        this.ledgerClock = ledgerClock;
     }
 
     public void assertPostingAllowed(
@@ -35,7 +39,7 @@ public class PostingPeriodGuard {
                 policyService.getEffectivePolicy(companyCode, eventDate);
 
         PeriodStatus state =
-                stateResolver.resolve(period, policy, LocalDateTime.now());
+                stateResolver.resolve(period, policy, LocalDateTime.now(ledgerClock));
 
         switch (state) {
             case OPEN -> {
