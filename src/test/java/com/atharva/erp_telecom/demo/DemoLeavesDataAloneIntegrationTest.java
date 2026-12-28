@@ -43,7 +43,7 @@ class DemoLeavesDataAloneIntegrationTest {
                 INSERT INTO business_entity (business_entity_id, entity_type, legal_name, created_on, modified_on)
                 VALUES (1, 'INDIVIDUAL', 'Somebody', NOW(), NOW())""");
         // Without helpers: DemoData must return before it needs them.
-        new DemoData(jdbc, null, null).run(null);
+        new DemoData(jdbc, null, null, null).run(null);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM companies", Long.class)).isZero();
     }
 }

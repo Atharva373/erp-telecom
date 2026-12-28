@@ -23,6 +23,7 @@ class DemoData implements ApplicationRunner {
 
     private final JdbcTemplate jdbc;
     private final DemoBase base;
+    private final DemoStory story;
     private final DemoUsers users;
 
     @Override
@@ -39,6 +40,7 @@ class DemoData implements ApplicationRunner {
         }
         log.info("Empty database: making the demo data");
         base.create();
+        story.tell();
         users.create();
         log.info("The demo is ready: http://localhost:8001/swagger-ui.html");
     }
