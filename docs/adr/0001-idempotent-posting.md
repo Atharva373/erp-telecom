@@ -1,6 +1,6 @@
 # ADR 0001: Idempotent posting of accounting events
 
-Status: Accepted (pending local test run)
+Status: Accepted, in use for every journal since. Updated 2026-12-28 for PostgreSQL and for what was built later.
 Date: 2026-12-09
 
 ## Context
@@ -19,8 +19,8 @@ ledger twice and receivables would be overstated.
    - `eventType` is in the key so issuing and cancelling the same invoice are separate postings.
    - `companyCode` is in the key because document numbers are only unique per company.
 2. **Database enforces it.** Unique constraint `uk_journal_entries_idempotency_key` on
-   `journal_entries.idempotency_key`. The column is nullable; MySQL permits many NULLs
-   under a unique index, so legacy rows and un-keyed callers are unaffected.
+   `journal_entries.idempotency_key`. The column is nullable; a unique index
+   permits many NULLs, so legacy rows and un-keyed callers are unaffected.
 3. **Service flow** (`AccountingService.process`, not transactional itself):
    - Look up the key. If found, return the existing journal as `PostingResult.duplicate`.
    - Else call `PostingEngine.post()` (owns the transaction).
@@ -32,8 +32,8 @@ ledger twice and receivables would be overstated.
 ## Why not only a "check then insert" in Java?
 
 Two requests can both run the check before either inserts (time-of-check to time-of-use race).
-Only the unique index serialises them: InnoDB makes the second insert wait on the first
-transaction's lock, then fails it once the first commits.
+Only the unique index serialises them: PostgreSQL makes the second insert wait for the first
+transaction, then fails it once the first commits.
 
 ## Consequences
 
@@ -41,9 +41,8 @@ transaction's lock, then fails it once the first commits.
 - `process()` must not be called inside an outer transaction: the failed insert would mark that
   transaction rollback-only and the duplicate path could not recover. This constrains step 3
   (invoice -> posting).
-- **Not handled yet:** same key with a different payload (e.g. a different amount) is treated as
-  a plain duplicate. Detecting it needs a stored payload hash; deferred to the reconciliation
-  report.
-- `ddl-auto=update` is expected to add the column and index. Verify with
-  `SHOW INDEX FROM journal_entries WHERE Key_name = 'uk_journal_entries_idempotency_key';`
-  A proper migration tool (Flyway) would make this explicit; out of scope for this step.
+- The same key with other content (e.g. another amount) returns the first journal. For usage this is noticed: each
+  record stores a hash of its content, and a resend with other content is listed for a person to decide
+  (see [ADR 0002](0002-usage-intake.md)).
+- The column and the index are made by Hibernate (`ddl-auto=update`). A migration tool such as Flyway would make this
+  explicit; that is not built yet.
