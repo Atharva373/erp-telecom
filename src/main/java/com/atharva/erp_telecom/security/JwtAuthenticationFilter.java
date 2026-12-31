@@ -1,22 +1,15 @@
 package com.atharva.erp_telecom.security;
 
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidJwtAuthenticationException;
-import com.atharva.erp_telecom.exception.custom_exceptions.MalformedJwtTokenException;
-import com.atharva.erp_telecom.service.UserService;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.security.SignatureException;
+import com.atharva.erp_telecom.iam.service.UserService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -145,9 +138,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        //System.out.println("Entered the filter\nURI:"+request.getRequestURI());
+        // This block of code excludes the /users/register and /users/login for authentication.
+        // Modified and modularized the exclude paths from the external application.properties file.(23/09/2025)
         String servletPath = request.getServletPath();
-        if(servletPath.equals("/users/register") || servletPath.equals("/users/login")){
+        if(servletPath.equals("/users/login") || servletPath.equals("/users/register")){
+            // Here the control is passed to the next Http filter or Servlet and stops further validation.
             filterChain.doFilter(request,response);
             return ;
         }
@@ -155,14 +150,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // Fetch the request header
         String HEADER_AUTHORIZATION = "Authorization";
         final String authHeader = request.getHeader(HEADER_AUTHORIZATION);
-//        System.out.println("🔍 Headers in request:");
-//        request.getHeaderNames().asIterator()
-//                .forEachRemaining(h -> System.out.println(h + " = " + request.getHeader(h)));
-//
-//        System.out.println("Extracted Authorization header = " + authHeader);
         String userName = null;
         String jwt = null;
 
+        // Only the token checks sit inside this try. The rest of the chain (the controllers) runs after it, so an
+        // error there reaches Spring's normal error handling as a 500 instead of being reported as a 401.
         try {
             if(authHeader != null && authHeader.startsWith("Bearer ")){
                 jwt = authHeader.substring(7);
@@ -180,16 +172,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     throw new InvalidJwtAuthenticationException("Invalid or expired JWT token.");
                 }
             }
-            filterChain.doFilter(request,response);
         } catch (io.jsonwebtoken.MalformedJwtException ex) {
             writeErrorResponse(response, "Malformed JWT token");
+            return;
         } catch (io.jsonwebtoken.ExpiredJwtException ex) {
             writeErrorResponse(response, "JWT token expired");
+            return;
         } catch (io.jsonwebtoken.SignatureException ex) {
             writeErrorResponse(response, "Invalid JWT signature");
-        } catch (Exception ex) {
+            return;
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException | AuthenticationException
+                 | InvalidJwtAuthenticationException ex) {
+            // Unsupported token, empty token, unknown user, or a token that fails validation.
             writeErrorResponse(response, "Invalid authentication request");
+            return;
         }
+        filterChain.doFilter(request,response);
     }
 
     // Defining outside the filter because the overridden method directly prints the .

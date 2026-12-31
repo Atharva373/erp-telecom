@@ -1,0 +1,59 @@
+# The whole demo with one command. It needs only Docker:
+#   docker compose -f docker-compose.demo.yml up --build
+# Remove it with all its data:
+#   docker compose -f docker-compose.demo.yml down -v
+# It has its own database and Kafka and does not touch those of docker-compose.yml. The passwords are for this demo
+# only: just the app has a port, and only on this computer.
+name: photonerp-demo
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: photon_erp
+      POSTGRES_USER: photon
+      POSTGRES_PASSWORD: photon
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during its first setup PostgreSQL answers only on its local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U photon -d photon_erp"]
+      interval: 2s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      # With any setting here the image drops its defaults, so this is a complete single broker.
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  app:
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/photon_erp
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      # Another port when 8001 is taken: PHOTON_PORT=8080 docker compose ...
+      - "127.0.0.1:${PHOTON_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+volumes:
+  data:

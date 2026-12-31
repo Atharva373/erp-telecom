@@ -1,0 +1,4 @@
+# Only these go into the build. Local logs, dumps and .git stay out.
+*
+!pom.xml
+!src
