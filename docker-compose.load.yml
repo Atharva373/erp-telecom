@@ -1,6 +1,8 @@
 # The load test. It needs only Docker, and has its own database and Kafka:
-#   docker compose -f docker-compose.load.yml up --build --attach load --exit-code-from load
-# LOAD_CUSTOMERS and LOAD_RECORDS change its size. To test a crash, run in a second window while it works:
+#   docker compose -f docker-compose.load.yml up --build --detach
+#   docker compose -f docker-compose.load.yml logs --follow load
+# The second command ends with the result. LOAD_CUSTOMERS and LOAD_RECORDS change the size.
+# To test a crash, run in a second window while records are being booked:
 #   docker compose -f docker-compose.load.yml kill app
 #   docker compose -f docker-compose.load.yml start app
 # Remove it with all its data, which is also needed before the next run:

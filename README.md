@@ -100,12 +100,35 @@ Each one is a page with the reason and the price of it.
 - [A payment belongs to the account, and its use is worked out](docs/adr/0006-payments.md)
 - [Fees are revenue over the days of service](docs/adr/0007-fee-revenue.md)
 - [A separate check compares the books with their sources](docs/adr/0008-reconciliation.md)
+- [A load test counts only when every charge is right](docs/adr/0009-load-test.md)
 
 ## Tests
 
-`./mvnw test` runs about 475 tests. It needs Java 17 and Docker: the tests with a database run against a real PostgreSQL in a
+`./mvnw test` runs about 480 tests. It needs Java 17 and Docker: the tests with a database run against a real PostgreSQL in a
 container, and some also with an embedded Kafka broker. They include two requests at the same moment, a crash between two steps, and the demo
 started on 31 January, 1 March and 29 February. GitHub runs all of them on every push, and starts the demo as described above.
+
+## Load test
+
+1,000 customers and 100,000 usage records of one month, 5% of them sent twice, then the bill run and the reconciliation:
+
+```
+docker compose -f docker-compose.load.yml up --build --detach
+docker compose -f docker-compose.load.yml logs --follow load
+```
+
+The second command ends with the times and `Result: OK`. That line appears only if every record is charged once at the right price,
+nothing was rejected, every customer has one invoice and the reconciliation is `BALANCED`.
+
+To see what a crash does, stop the application while records are being booked, and start it again. The result must still be OK:
+
+```
+docker compose -f docker-compose.load.yml kill app
+docker compose -f docker-compose.load.yml start app
+```
+
+Remove it with `docker compose -f docker-compose.load.yml down -v`, also before another run. Sender, database, Kafka and application
+share one computer here. Many users of the API at the same time were not measured.
 
 ## What it does not do
 
@@ -113,7 +136,6 @@ started on 31 January, 1 March and 29 February. GitHub runs all of them on every
 - Postpaid only, one currency per account, bills at the end of the month of service.
 - No GST returns or e-invoicing, no TDS, no GST on advance payments. An accountant has not reviewed the tax and revenue rules.
 - Tables are made by Hibernate, not by versioned migrations. That has to change before real use.
-- Not load-tested yet.
 
 ## How it was built
 
