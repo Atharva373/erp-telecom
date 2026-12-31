@@ -1,0 +1,47 @@
+# The load test. It needs only Docker, and has its own database and Kafka:
+#   docker compose -f docker-compose.load.yml up --build --attach load --exit-code-from load
+# LOAD_CUSTOMERS and LOAD_RECORDS change its size. To test a crash, run in a second window while it works:
+#   docker compose -f docker-compose.load.yml kill app
+#   docker compose -f docker-compose.load.yml start app
+# Remove it with all its data, which is also needed before the next run:
+#   docker compose -f docker-compose.load.yml down -v
+name: photonerp-load
+
+services:
+  postgres:
+    extends:
+      file: docker-compose.demo.yml
+      service: postgres
+
+  kafka:
+    extends:
+      file: docker-compose.demo.yml
+      service: kafka
+
+  app:
+    extends:
+      file: docker-compose.demo.yml
+      service: app
+    image: photonerp-load-app
+    environment:
+      SPRING_PROFILES_ACTIVE: demo,load
+      LOAD_CUSTOMERS: ${LOAD_CUSTOMERS:-1000}
+
+  load:
+    # The sender is another program in the same image.
+    image: photonerp-load-app
+    pull_policy: never
+    entrypoint: ["java", "-Dloader.main=com.atharva.erp_telecom.demo.LoadTest", "-cp", "app.jar",
+                 "org.springframework.boot.loader.launch.PropertiesLauncher"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/photon_erp
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      LOAD_APP: http://app:8001
+      LOAD_CUSTOMERS: ${LOAD_CUSTOMERS:-1000}
+      LOAD_RECORDS: ${LOAD_RECORDS:-100000}
+    depends_on:
+      app:
+        condition: service_started
+
+volumes:
+  data:
