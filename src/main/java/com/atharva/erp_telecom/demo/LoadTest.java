@@ -1,5 +1,7 @@
 package com.atharva.erp_telecom.demo;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -8,6 +10,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -84,6 +87,8 @@ public final class LoadTest {
     }
 
     public static void main(String[] args) throws Exception {
+        // Without Spring nothing reads the app's log settings, and the Kafka client says a lot.
+        ((Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).setLevel(Level.WARN);
         Settings settings = new Settings(env("SPRING_KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"), "usage.events.v1",
                 env("SPRING_DATASOURCE_URL", "jdbc:postgresql://localhost:5433/photon_erp"), env("DB_USERNAME", "photon"),
                 env("DB_PASSWORD", "photon"), env("LOAD_APP", "http://localhost:8001"), env("LOAD_PASSWORD", "photon-demo"),

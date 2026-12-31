@@ -10,7 +10,7 @@ import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.accounting.persistence.repository.PostingRuleRepository;
 import com.atharva.erp_telecom.utils.CrudUtils;
 import com.atharva.erp_telecom.utils.EntityDtoMappers;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -58,6 +58,7 @@ public class PostingRuleService {
      * Method to GET all the PostingRules.
      * @return {@code List<PostingRuleResponse>}
      */
+    @Transactional(readOnly = true)
     public List<PostingRuleResponse> getAllPostingRules() {
         return postingRuleRepository.findAll()
                 .stream()
@@ -70,6 +71,7 @@ public class PostingRuleService {
      * @param id
      * @return PostingRuleResponse
      */
+    @Transactional(readOnly = true)
     public PostingRuleResponse getPostingRuleById(Long id) {
         PostingRuleEntity rule = postingRuleRepository.findById(id)
                 .orElseThrow(() -> new IllegalPostingRuleException("Posting rule not found"));
