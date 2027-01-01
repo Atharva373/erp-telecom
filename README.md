@@ -120,6 +120,15 @@ docker compose -f docker-compose.load.yml logs --follow load
 The second command ends with the times and `Result: OK`. That line appears only if every record is charged once at the right price,
 nothing was rejected, every customer has one invoice and the reconciliation is `BALANCED`.
 
+Measured on AMD Ryzen 5 4600H, 6 cores, 16 GB, Windows with Docker Desktop, on 1 January 2027:
+
+| | Time | |
+|---|---:|---|
+| 100,000 usage records, and 5,000 of them again | 209.5 s | 477 records per second |
+| Bill run | 29.2 s | 1,000 invoices |
+| Reconciliation | 5.2 s | `BALANCED` |
+| The same with the application killed and started again in the middle | 257.4 s | every record still charged once |
+
 To see what a crash does, stop the application while records are being booked, and start it again. The result must still be OK:
 
 ```
