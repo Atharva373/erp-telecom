@@ -3,7 +3,7 @@
 # Remove it with all its data:
 #   docker compose -f docker-compose.demo.yml down -v
 # It has its own database and Kafka and does not touch those of docker-compose.yml. The passwords are for this demo
-# only: just the app has a port, and only on this computer.
+# only: just the app and the test inbox have a port, and only on this computer.
 name: photonerp-demo
 
 services:
@@ -40,6 +40,13 @@ services:
       timeout: 10s
       retries: 20
 
+  # Takes every mail of the demo and sends none of them on. Read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      # Another port when 8025 is taken: PHOTON_MAIL_PORT=8026 docker compose ...
+      - "127.0.0.1:${PHOTON_MAIL_PORT:-8025}:8025"
+
   app:
     build: .
     environment:
@@ -47,6 +54,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/photon_erp
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PHOTON_DEMO_PORT: ${PHOTON_PORT:-8001}
+      PHOTON_MAIL_ENABLED: "true"
+      PHOTON_MAIL_FROM: billing@photon.example
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
     ports:
       # Another port when 8001 is taken: PHOTON_PORT=8080 docker compose ...
       - "127.0.0.1:${PHOTON_PORT:-8001}:8001"

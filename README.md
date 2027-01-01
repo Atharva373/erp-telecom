@@ -2,9 +2,9 @@
 
 [![tests](https://github.com/Atharva373/erp-telecom/actions/workflows/tests.yml/badge.svg)](https://github.com/Atharva373/erp-telecom/actions/workflows/tests.yml)
 
-A billing and accounting backend for a telecom company. It takes calls, data and SMS from the network, prices them, sends
-monthly GST invoices, matches payments, and keeps double-entry books. Then it checks that the books agree with the usage they
-came from.
+A billing and accounting backend for a telecom company. It takes calls, data and SMS from the network, prices them, mails
+monthly GST invoices as PDFs, matches payments, and keeps double-entry books. Then it checks that the books agree with the
+usage they came from.
 
 Java 17, Spring Boot 3.5, PostgreSQL 17, Kafka. One application, REST API only.
 
@@ -15,6 +15,7 @@ flowchart LR
     C[Customer, order,<br/>subscription] --> U
     C --> B[Bill run<br/>fees, usage, GST]
     U --> B
+    B --> M[PDF and mail<br/>with retries]
     B --> P[Payments<br/>oldest invoice first]
     U -->|journal| L[(Ledger)]
     B -->|journal| L
@@ -40,26 +41,28 @@ The first build downloads the libraries and takes a few minutes. When the log sa
 | User | May |
 |---|---|
 | `admin` | everything |
-| `agent` | customers, orders, subscriptions |
+| `agent` | customers, orders, subscriptions; read invoices |
 | `finance` | payments, receivables, journals, reports |
-| `auditor` | only read the reports |
+| `auditor` | only read reports and invoices |
 
-All four have the password `photon-demo`. The demo is only reachable from your own computer. If port 8001 is taken, set
-`PHOTON_PORT` to another one. This stops the demo and removes all its data:
+All four have the password `photon-demo`. The demo is only reachable from your own computer, and its mails never
+leave it. If port 8001 or 8025 is taken, set `PHOTON_PORT` or `PHOTON_MAIL_PORT` to another one. This stops the demo and removes
+all its data:
 
 ```
 docker compose -f docker-compose.demo.yml down -v
 ```
 
-### Five things to look at
+### Six things to look at
 
 The demo has two customers and their last two full months, counted back from today. `companyCode` is always `PHOTON_MH`, and dates
 look like `2026-12-28`.
 
-1. **An invoice and its journal:** `GET /dev/billing/invoices/MH-2627-000001`
-2. **Who owes what, by age:** `GET /receivables` with today as `asOf`
-3. **The balance sheet:** `GET /reports/balance-sheet` with today as `asOf`
-4. **Your own call:** send this to `POST /dev/usage/events`, with today's date. It goes through Kafka.
+1. **The invoices in the customers' inbox:** open <http://localhost:8025>. Each mail has the PDF.
+2. **An invoice and its journal:** take a number from `GET /invoices`, and send it to `GET /dev/billing/invoices/{invoiceNumber}`
+3. **Who owes what, by age:** `GET /receivables` with today as `asOf`
+4. **The balance sheet:** `GET /reports/balance-sheet` with today as `asOf`
+5. **Your own call:** send this to `POST /dev/usage/events`, with today's date. It goes through Kafka.
 
    ```json
    {"schemaVersion": 1, "eventId": "MY-CALL-1", "sourceSystem": "DEMO-SWITCH", "companyCode": "PHOTON_MH",
@@ -69,7 +72,7 @@ look like `2026-12-28`.
 
    `GET /dev/usage/status` (`sourceSystem` DEMO-SWITCH, `eventId` MY-CALL-1) shows the charge of 1.20 and its journal. Send it
    again: it is still charged once.
-5. **Whether it all adds up:** `POST /dev/reconciliation/runs` with today as `asOf`. The answer is `BALANCED`, and your call is
+6. **Whether it all adds up:** `POST /dev/reconciliation/runs` with today as `asOf`. The answer is `BALANCED`, and your call is
    counted.
 
 ## Follow one customer
@@ -102,10 +105,11 @@ Each one is a page with the reason and the price of it.
 - [A separate check compares the books with their sources](docs/adr/0008-reconciliation.md)
 - [A load test counts only when every charge is right](docs/adr/0009-load-test.md)
 - [Every change to the database is a numbered file](docs/adr/0010-database-versions.md)
+- [An invoice is finished when it is issued, and its mail comes later](docs/adr/0011-documents-and-mail.md)
 
 ## Tests
 
-`./mvnw test` runs about 490 tests. It needs Java 17 and Docker: the tests with a database run against a real PostgreSQL in a
+`./mvnw test` runs about 530 tests. It needs Java 17 and Docker: the tests with a database run against a real PostgreSQL in a
 container, and some also with an embedded Kafka broker. They include two requests at the same moment, a crash between two steps, and the demo
 started on 31 January, 1 March and 29 February. GitHub runs all of them on every push, and starts the demo as described above.
 
@@ -142,7 +146,9 @@ share one computer here. Many users of the API at the same time were not measure
 
 ## What it does not do
 
-- No screens, no PDF invoices and no e-mail.
+- No screens.
+- The PDFs know Latin letters only. A credit note leaves room for a signature, which GST asks for; nothing signs it yet.
+- Nobody learns when a mail bounces after the mail server took it.
 - Postpaid only, one currency per account, bills at the end of the month of service.
 - No GST returns or e-invoicing, no TDS, no GST on advance payments. An accountant has not reviewed the tax and revenue rules.
 

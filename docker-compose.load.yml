@@ -27,6 +27,8 @@ services:
     image: photonerp-load-app
     environment:
       SPRING_PROFILES_ACTIVE: demo,load
+      # Without a test inbox here. The mails are written down as OFF.
+      PHOTON_MAIL_ENABLED: "false"
       LOAD_CUSTOMERS: ${LOAD_CUSTOMERS:-1000}
 
   load:
