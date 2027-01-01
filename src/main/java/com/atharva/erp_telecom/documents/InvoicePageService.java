@@ -36,8 +36,12 @@ public class InvoicePageService {
     public InvoicePage page(String invoiceNumber) {
         InvoiceEntity invoice = invoices.findByInvoiceNumber(invoiceNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("No invoice " + invoiceNumber));
+        return page(invoice);
+    }
+
+    InvoicePage page(InvoiceEntity invoice) {
         if (invoice.getFinanceProfileId() == null) {
-            throw new ConflictException("Invoice " + invoiceNumber + " was made for an order in version 1 and has no PDF");
+            throw new ConflictException("Invoice " + invoice.getInvoiceNumber() + " was made for an order in version 1 and has no PDF");
         }
         FinanceProfile account = billingAccounts.findById(invoice.getFinanceProfileId()).orElseThrow();
         String placeOfSupply = invoice.getPlaceOfSupply() == null ? account.getPlaceOfSupplyStateCode() : invoice.getPlaceOfSupply();
@@ -48,7 +52,8 @@ public class InvoicePageService {
                 invoice.getInvoiceItemEntities().stream().sorted(Comparator.comparing(InvoiceItemEntity::getInvoiceItemId))
                         .map(InvoicePageService::line).toList(),
                 Print.amount(invoice.getSubTotal()),
-                taxes(gstRate(invoice), invoice.getCgstAmount(), invoice.getSgstAmount(), invoice.getIgstAmount()),
+                taxes(gstRate(invoice), invoice.getIgstAmount().signum() == 0, invoice.getCgstAmount(),
+                        invoice.getSgstAmount(), invoice.getIgstAmount()),
                 Print.amount(invoice.getTotalAmount()));
     }
 
@@ -61,13 +66,13 @@ public class InvoicePageService {
         return invoice.getCustomer() == null ? parties.customer(account) : invoice.getCustomer();
     }
 
-    private static BigDecimal gstRate(InvoiceEntity invoice) {
+    static BigDecimal gstRate(InvoiceEntity invoice) {
         return invoice.getGstRate() == null
                 ? invoice.getInvoiceItemEntities().get(0).getTaxEntity().getIgstPercentage() : invoice.getGstRate();
     }
 
-    private static List<Tax> taxes(BigDecimal rate, BigDecimal cgst, BigDecimal sgst, BigDecimal igst) {
-        if (igst.signum() != 0) {
+    static List<Tax> taxes(BigDecimal rate, boolean sameState, BigDecimal cgst, BigDecimal sgst, BigDecimal igst) {
+        if (!sameState) {
             return List.of(new Tax("IGST " + Print.percent(rate), Print.amount(igst)));
         }
         String half = Print.percent(rate.divide(BigDecimal.valueOf(2)));
