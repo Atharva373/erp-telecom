@@ -1,6 +1,5 @@
 package com.atharva.erp_telecom.billing;
 
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -22,15 +21,6 @@ public class InvoiceNumberGenerator {
     static final String PAYMENT_SEQUENCE = "payment_number_seq";
 
     private final JdbcTemplate jdbc;
-
-    /** Hibernate does not create free-standing sequences, and there is no Flyway yet. */
-    @PostConstruct
-    void createSequences() {
-        jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + SEQUENCE);
-        jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + CREDIT_NOTE_SEQUENCE);
-        jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + BILLING_ACCOUNT_SEQUENCE);
-        jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + PAYMENT_SEQUENCE);
-    }
 
     public String next(String companyCode) {
         return number("INV", companyCode, SEQUENCE);

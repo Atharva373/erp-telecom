@@ -1,6 +1,5 @@
 package com.atharva.erp_telecom.salesorder.service;
 
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -17,13 +16,6 @@ public class OrderNumberGenerator {
     private static final String SUBSCRIPTION_SEQUENCE = "contract_number_seq";
 
     private final JdbcTemplate jdbc;
-
-    /** Hibernate does not create free-standing sequences, and there is no Flyway yet. */
-    @PostConstruct
-    void createSequences() {
-        jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + ORDER_SEQUENCE);
-        jdbc.execute("CREATE SEQUENCE IF NOT EXISTS " + SUBSCRIPTION_SEQUENCE);
-    }
 
     public String nextOrder() {
         return number("ORD", ORDER_SEQUENCE);

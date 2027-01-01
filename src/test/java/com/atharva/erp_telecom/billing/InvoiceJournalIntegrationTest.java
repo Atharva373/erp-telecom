@@ -30,7 +30,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DirtiesContext
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
         "photon.usage.listener.auto-startup=false",
         "spring.kafka.admin.auto-create=false"
 })

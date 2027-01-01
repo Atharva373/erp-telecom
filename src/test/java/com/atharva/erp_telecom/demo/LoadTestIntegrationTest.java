@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles({"demo", "load"})
 @EmbeddedKafka(partitions = 3, topics = {"usage.events.v1", "usage.events.v1.DLT"})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
         "photon.load.customers=10"
 })

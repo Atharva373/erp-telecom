@@ -17,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
         "photon.usage.listener.auto-startup=false",
         "spring.kafka.admin.auto-create=false"
 })

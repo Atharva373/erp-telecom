@@ -34,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DirtiesContext   // each subclass gets its own database container, so none may reuse the other's context
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
         "photon.usage.listener.auto-startup=false",
         "spring.kafka.admin.auto-create=false"
 })
