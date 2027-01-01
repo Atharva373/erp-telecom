@@ -3,19 +3,15 @@ package com.atharva.erp_telecom.accounting.service;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingPeriodEntity;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryLineEntity;
-import com.atharva.erp_telecom.accounting.enums.AccountingEventType;
 import com.atharva.erp_telecom.accounting.enums.EntryType;
 import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 
 @Service
 public class JournalEntryService {
@@ -24,7 +20,6 @@ public class JournalEntryService {
     private final PostingPeriodService postingPeriodService;
     private final Clock ledgerClock;
 
-    @Autowired
     public JournalEntryService(JournalEntryRepository journalEntryRepository, PostingPeriodService postingPeriodService,
                                Clock ledgerClock) {
         this.journalEntryRepository = journalEntryRepository;
@@ -59,25 +54,6 @@ public class JournalEntryService {
                         new IllegalArgumentException("Journal Entry not found: " + id)
                 );
     }
-
-    /**
-     * Fetch JE by source transaction
-     */
-    public List<JournalEntryEntity> getBySource(Long transactionId, String transactionType) {
-        return journalEntryRepository.findBySourceTransactionIdAndEventType(
-                transactionId.toString(), AccountingEventType.valueOf(transactionType)
-        );
-    }
-
-    /**
-     * Fetch all entries for a company in a date range
-     */
-//    public List<JournalEntryEntity> findByCompanyAndDate(
-//            Long companyId, LocalDate from, LocalDate to) {
-//
-//        return journalEntryRepository
-//                .findByCompanyIdAndPostingDateBetween(companyId, from, to);
-//    }
 
     /**
      * Reverse an existing JE by generating a new reversed document, dated today. Like any other journal it

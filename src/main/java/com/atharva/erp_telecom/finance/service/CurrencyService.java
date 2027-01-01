@@ -5,7 +5,6 @@ import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundExcep
 import com.atharva.erp_telecom.finance.dto.CurrencyRequest;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CurrencyEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.CurrencyRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +15,6 @@ public class CurrencyService {
 
     private final CurrencyRepository currencyRepository;
 
-    @Autowired
     public CurrencyService(CurrencyRepository currencyRepository) {
         this.currencyRepository = currencyRepository;
     }

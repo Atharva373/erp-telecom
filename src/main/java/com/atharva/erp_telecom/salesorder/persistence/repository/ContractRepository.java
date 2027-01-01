@@ -2,7 +2,6 @@ package com.atharva.erp_telecom.salesorder.persistence.repository;
 
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.salesorder.persistence.transactional.Contract;
-import com.atharva.erp_telecom.salesorder.enums.ContractStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,7 +19,6 @@ import java.util.Optional;
 @Repository
 public interface ContractRepository extends JpaRepository<Contract,Long> {
     List<Contract> findByBusinessEntity(BusinessEntity businessEntity);
-    List<Contract> findByContractStatus(ContractStatus contractStatus);
     List<Contract> findBySubscriberIdIn(Collection<String> subscriberIds);
 
     /** Locks the row until commit: a second change of this subscription waits, and so does charging its usage. */

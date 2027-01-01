@@ -5,7 +5,6 @@ import com.atharva.erp_telecom.salesorder.dto.ProductResponse;
 import com.atharva.erp_telecom.salesorder.dto.ProductUpdateRequest;
 import com.atharva.erp_telecom.salesorder.service.ProductService;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,7 +18,6 @@ import java.util.List;
 public class ProductController {
     private final ProductService productService;
 
-    @Autowired
     public ProductController(@Qualifier("web_implementation") ProductService productService){
         this.productService = productService;
     }

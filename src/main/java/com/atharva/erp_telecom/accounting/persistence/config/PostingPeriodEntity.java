@@ -3,7 +3,6 @@ package com.atharva.erp_telecom.accounting.persistence.config;
 import com.atharva.erp_telecom.accounting.enums.PeriodStatus;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import jakarta.persistence.*;
-import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.annotation.CreatedDate;
@@ -22,7 +21,8 @@ import java.time.LocalDateTime;
                 )
         }
 )
-@Data
+@Getter
+@Setter
 @EntityListeners(AuditingEntityListener.class)
 public class PostingPeriodEntity {
 

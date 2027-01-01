@@ -3,7 +3,8 @@ package com.atharva.erp_telecom.crm.persistence.masterdata;
 
 import com.atharva.erp_telecom.crm.enums.BusinessEntityType;
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -13,7 +14,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "business_entity")
 @EntityListeners(AuditingEntityListener.class)
-@Data
+@Getter
+@Setter
 public class BusinessEntity {
 
     @Id

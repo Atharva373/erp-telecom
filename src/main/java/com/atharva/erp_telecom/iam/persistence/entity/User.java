@@ -55,6 +55,7 @@ public class User {
 
     // Reverted back to the older version for setter.
     // (Best practice to use this) --> This is our join table which stores a many-to-many mapping for all the users and corresponding roles.
+    // Eager on purpose: every request needs the roles of its one user, and reads them outside a transaction.
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "users_roles_join",

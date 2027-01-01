@@ -11,7 +11,6 @@ import com.atharva.erp_telecom.exception.custom_exceptions.UserAlreadyExistsExce
 import com.atharva.erp_telecom.iam.persistence.repository.RoleRepository;
 import com.atharva.erp_telecom.iam.persistence.repository.UserRepository;
 import com.atharva.erp_telecom.security.JwtUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,9 +31,7 @@ public class UserAuthService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    @Autowired
     private final PasswordEncoder passwordEncoder;              // injected from the SecurityConfig class
-    @Autowired
     private final AuthenticationManager authenticationManager;  // injected from the SecurityConfig class
     private final UserService userService;
     private final JwtUtils jwtUtils;

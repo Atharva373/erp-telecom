@@ -15,7 +15,6 @@ import com.atharva.erp_telecom.exception.custom_exceptions.ProductNotFoundExcept
 import com.atharva.erp_telecom.salesorder.persistence.repository.ProductRepository;
 import com.atharva.erp_telecom.salesorder.service.ProductService;
 import com.atharva.erp_telecom.utils.CrudUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +30,6 @@ public class ProductServiceImplementation implements ProductService {
 
     private final CompanyRepository companyRepository;
 
-    @Autowired
     public ProductServiceImplementation(ProductRepository productRepository, CompanyRepository companyRepository){
         this.productRepository = productRepository;
         this.companyRepository = companyRepository;

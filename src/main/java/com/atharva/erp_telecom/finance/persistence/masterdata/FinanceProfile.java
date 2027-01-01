@@ -4,7 +4,8 @@ package com.atharva.erp_telecom.finance.persistence.masterdata;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
 import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -15,7 +16,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "finance_profile", indexes = @Index(name = "ix_finance_profile_customer", columnList = "business_entity_id"))
 @EntityListeners(AuditingEntityListener.class)
-@Data
+@Getter
+@Setter
 public class FinanceProfile {
 
     @Id

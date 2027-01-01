@@ -10,6 +10,5 @@ public interface CompanyRepository extends JpaRepository<CompanyEntity,Long> {
     List<CompanyEntity> findByParentCompany(CompanyEntity parent);
     boolean existsByCompanyCode(String companyCode);
     boolean existsByCurrencyCode(String currencyCode);
-    Optional<CompanyEntity> findByStateCode(String stateCode);
     Optional<CompanyEntity> findByCompanyCode(String companyCode);
 }
