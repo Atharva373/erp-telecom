@@ -44,5 +44,5 @@ transaction, then fails it once the first commits.
 - The same key with other content (e.g. another amount) returns the first journal. For usage this is noticed: each
   record stores a hash of its content, and a resend with other content is listed for a person to decide
   (see [ADR 0002](0002-usage-intake.md)).
-- The column and the index are made by Hibernate (`ddl-auto=update`). A migration tool such as Flyway would make this
-  explicit; that is not built yet.
+- The unique key is part of the first database file, and a test fails when it is missing
+  (see [ADR 0010](0010-database-versions.md)).

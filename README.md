@@ -101,10 +101,11 @@ Each one is a page with the reason and the price of it.
 - [Fees are revenue over the days of service](docs/adr/0007-fee-revenue.md)
 - [A separate check compares the books with their sources](docs/adr/0008-reconciliation.md)
 - [A load test counts only when every charge is right](docs/adr/0009-load-test.md)
+- [Every change to the database is a numbered file](docs/adr/0010-database-versions.md)
 
 ## Tests
 
-`./mvnw test` runs about 480 tests. It needs Java 17 and Docker: the tests with a database run against a real PostgreSQL in a
+`./mvnw test` runs about 490 tests. It needs Java 17 and Docker: the tests with a database run against a real PostgreSQL in a
 container, and some also with an embedded Kafka broker. They include two requests at the same moment, a crash between two steps, and the demo
 started on 31 January, 1 March and 29 February. GitHub runs all of them on every push, and starts the demo as described above.
 
@@ -144,7 +145,6 @@ share one computer here. Many users of the API at the same time were not measure
 - No screens, no PDF invoices and no e-mail.
 - Postpaid only, one currency per account, bills at the end of the month of service.
 - No GST returns or e-invoicing, no TDS, no GST on advance payments. An accountant has not reviewed the tax and revenue rules.
-- Tables are made by Hibernate, not by versioned migrations. That has to change before real use.
 
 ## How it was built
 
@@ -152,3 +152,5 @@ The design decisions are mine; each part was discussed and written down before i
 written with an AI assistant (Claude), and most of those commits name it as co-author.
 
 For development, `docker-compose.yml` starts only PostgreSQL and Kafka, and `docs/demo` has the SQL for a developer's database.
+The tables come from the files in `src/main/resources/db/migration`, which the application applies when it starts. After a change
+to an entity, add the next file; a test says what is missing. A file that is merged is never changed.
