@@ -51,6 +51,14 @@ class ApiDocsIntegrationTest {
     }
 
     @Test
+    void reportsWithRowsOfTheSameNameAreDescribedApart() throws Exception {
+        String json = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+        Map<String, Object> schemas = JsonPath.read(json, "$.components.schemas");
+        assertThat(schemas.keySet().stream().filter(name -> name.startsWith("com.atharva.erp_telecom.reports.")
+                && name.endsWith("Service.Row"))).hasSize(3);
+    }
+
+    @Test
     void thePageOpensWithoutALogin() throws Exception {
         mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection());
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
