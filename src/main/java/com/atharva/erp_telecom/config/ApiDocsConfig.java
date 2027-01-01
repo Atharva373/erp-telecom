@@ -20,17 +20,18 @@ public class ApiDocsConfig {
     private static final List<String> WITHOUT_TOKEN = List.of("login", "register");
 
     /** Package of the controller to the name of its group. */
-    private static final Map<String, String> GROUPS = Map.of(
-            "iam", "1 Login and users",
-            "crm", "2 Customers",
-            "salesorder", "3 Products, orders and subscriptions",
-            "usage", "4 Usage",
-            "billing", "5 Billing and revenue",
-            "receivables", "6 Payments and receivables",
-            "accounting", "7 Ledger",
-            "finance", "7 Ledger",
-            "reports", "8 Financial reports",
-            "reconciliation", "9 Reconciliation");
+    private static final Map<String, String> GROUPS = Map.ofEntries(
+            Map.entry("iam", "1 Login and users"),
+            Map.entry("crm", "2 Customers"),
+            Map.entry("salesorder", "3 Products, orders and subscriptions"),
+            Map.entry("usage", "4 Usage"),
+            Map.entry("billing", "5 Billing and revenue"),
+            Map.entry("documents", "5 Billing and revenue"),
+            Map.entry("receivables", "6 Payments and receivables"),
+            Map.entry("accounting", "7 Ledger"),
+            Map.entry("finance", "7 Ledger"),
+            Map.entry("reports", "8 Financial reports"),
+            Map.entry("reconciliation", "9 Reconciliation"));
 
     @Bean
     OpenAPI apiDescription() {

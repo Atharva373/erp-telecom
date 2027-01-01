@@ -53,7 +53,8 @@ class EveryPageIntegrationTest extends DemoIntegrationTestBase {
         assertThat(answers).allSatisfy((page, status) -> assertThat(status).as(page).isIn(200, 404));
         assertThat(answers.entrySet().stream().filter(a -> a.getValue() == 404).map(Map.Entry::getKey))
                 .as("the demo has no credit note and no list of currencies")
-                .containsExactly("/dev/billing/credit-notes/{creditNoteNumber}", "/masterdata/finance/accounting/currencies/{code}");
+                .containsExactly("/credit-notes/{creditNoteNumber}", "/credit-notes/{creditNoteNumber}/pdf",
+                        "/dev/billing/credit-notes/{creditNoteNumber}", "/masterdata/finance/accounting/currencies/{code}");
     }
 
     private static String value(String parameter) {
