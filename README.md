@@ -56,7 +56,7 @@ docker compose -f docker-compose.demo.yml down -v
 The demo has two customers and their last two full months, counted back from today. `companyCode` is always `PHOTON_MH`, and dates
 look like `2026-12-28`.
 
-1. **An invoice and its journal:** `GET /dev/billing/invoices/INV-PHOTON_MH-000001`
+1. **An invoice and its journal:** `GET /dev/billing/invoices/MH-2627-000001`
 2. **Who owes what, by age:** `GET /receivables` with today as `asOf`
 3. **The balance sheet:** `GET /reports/balance-sheet` with today as `asOf`
 4. **Your own call:** send this to `POST /dev/usage/events`, with today's date. It goes through Kafka.

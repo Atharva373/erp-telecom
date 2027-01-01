@@ -107,7 +107,7 @@ class BillRunIntegrationTest {
         assertThat((BigDecimal) inv.get("cgst_amount")).isEqualByComparingTo("1.67");
         assertThat((BigDecimal) inv.get("sgst_amount")).isEqualByComparingTo("1.66");
         assertThat((BigDecimal) inv.get("total_amount")).isEqualByComparingTo("21.83");
-        assertThat(inv.get("invoice_number").toString()).startsWith("INV-PHOTON_MH-");
+        assertThat(inv.get("invoice_number").toString()).matches("MH-2627-00000[12]");
 
         Map<String, Object> line = jdbc.queryForMap("SELECT * FROM invoice_items WHERE invoice_id=?", inv.get("invoice_id"));
         assertThat(line.get("usage_type")).isEqualTo("VOICE");

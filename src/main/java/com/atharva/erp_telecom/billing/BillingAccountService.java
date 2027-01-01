@@ -29,7 +29,7 @@ public class BillingAccountService {
     private final CustomerService customers;
     private final CompanyRepository companies;
     private final ChartOfAccountRepository chartOfAccounts;
-    private final InvoiceNumberGenerator numbers;
+    private final AccountNumberGenerator numbers;
 
     @Transactional
     public FinanceProfile create(Long customerId, BillingAccountRequest request) {

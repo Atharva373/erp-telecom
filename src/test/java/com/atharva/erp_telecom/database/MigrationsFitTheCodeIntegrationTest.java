@@ -47,8 +47,13 @@ class MigrationsFitTheCodeIntegrationTest {
         List<String> lines = new ArrayList<>(DatabaseStructure.withoutNames(expected));
         assertThat(lines).hasSizeGreaterThan(500);
         // The code reads these with SQL, so Hibernate does not know them.
-        Stream.of("order", "contract", "billing_account", "usage_invoice", "credit_note", "payment")
+        Stream.of("order", "contract", "billing_account", "payment")
                 .forEach(number -> lines.add("sequence " + number + "_number_seq increment 1"));
+        lines.addAll(List.of("column document_counter.company_code character varying(50) not null",
+                "column document_counter.financial_year character varying(4) not null",
+                "column document_counter.kind character varying(20) not null",
+                "column document_counter.last_number bigint not null",
+                "constraint on document_counter: PRIMARY KEY (company_code, financial_year, kind)"));
         assertThat(DatabaseStructure.withoutNames(migrated)).containsExactlyInAnyOrderElementsOf(lines);
     }
 

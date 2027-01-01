@@ -1,7 +1,7 @@
 -- For MonthEndCloseIntegrationTest, on top of usage-slice1-seed.sql.
 -- PHOTON_KA sorts first (earlier period_end) and has no policy on purpose.
-INSERT INTO companies (company_id, company_code, company_name, state_code, currency_code, parent, created_on, updated_on)
-VALUES (2, 'PHOTON_KA', 'Photon Networks LLP - Karnataka', '29', 'INR', false, NOW(), NOW());
+INSERT INTO companies (company_id, company_code, company_name, document_prefix, state_code, currency_code, parent, created_on, updated_on)
+VALUES (2, 'PHOTON_KA', 'Photon Networks LLP - Karnataka', 'KA', '29', 'INR', false, NOW(), NOW());
 
 INSERT INTO posting_periods (id, company_id, fiscal_year, posting_period, status, period_start, period_end, created_on)
 VALUES (90, 1, 2030, 12, 'OPEN', '2030-12-01 00:00:00', '2030-12-31 23:59:59', NOW()),

@@ -6,7 +6,7 @@ import com.atharva.erp_telecom.accounting.service.AccountingService;
 import com.atharva.erp_telecom.accounting.service.JournalEntryService;
 import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.billing.BillingAccountRepository;
-import com.atharva.erp_telecom.billing.InvoiceNumberGenerator;
+import com.atharva.erp_telecom.billing.AccountNumberGenerator;
 import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.IllegalPostingRuleException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
@@ -38,7 +38,7 @@ public class PaymentService {
 
     private final PaymentRepository payments;
     private final BillingAccountRepository billingAccounts;
-    private final InvoiceNumberGenerator numbers;
+    private final AccountNumberGenerator numbers;
     private final MatchingService matching;
     private final ReceivablesService receivables;
     private final AccountingService accountingService;

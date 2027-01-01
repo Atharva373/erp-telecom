@@ -5,30 +5,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Invoice, credit note, billing account and payment numbers from Postgres sequences, e.g. INV-PHOTON_MH-000001,
- * CN-PHOTON_MH-000001 and BA-PHOTON_MH-000001 (KDD-29).
- * A sequence never hands out the same value twice, even to two bill runs at once, and it does not
- * take part in transactions: a rolled-back invoice leaves a gap. GST wants gap-free numbers per
- * financial year, which needs a locked counter table; that is a later change.
+ * Billing account and payment numbers from Postgres sequences, e.g. BA-PHOTON_MH-000001 (KDD-29). A sequence never hands
+ * out the same value twice, but something that fails leaves a gap. Invoices may not have gaps, see {@link DocumentNumbers}.
  */
 @Component
 @RequiredArgsConstructor
-public class InvoiceNumberGenerator {
+public class AccountNumberGenerator {
 
-    static final String SEQUENCE = "usage_invoice_number_seq";
-    static final String CREDIT_NOTE_SEQUENCE = "credit_note_number_seq";
     static final String BILLING_ACCOUNT_SEQUENCE = "billing_account_number_seq";
     static final String PAYMENT_SEQUENCE = "payment_number_seq";
 
     private final JdbcTemplate jdbc;
-
-    public String next(String companyCode) {
-        return number("INV", companyCode, SEQUENCE);
-    }
-
-    public String nextCreditNote(String companyCode) {
-        return number("CN", companyCode, CREDIT_NOTE_SEQUENCE);
-    }
 
     public String nextBillingAccount(String companyCode) {
         return number("BA", companyCode, BILLING_ACCOUNT_SEQUENCE);

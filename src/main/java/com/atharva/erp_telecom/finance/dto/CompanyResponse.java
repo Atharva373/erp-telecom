@@ -13,6 +13,7 @@ public class CompanyResponse {
     private Long companyId;
     private String companyCode;
     private String companyName;
+    private String documentPrefix;
     private String addressLine1;
     private String addressLine2;
     private String city;
@@ -54,6 +55,14 @@ public class CompanyResponse {
 
     public void setCompanyName(String companyName) {
         this.companyName = companyName;
+    }
+
+    public String getDocumentPrefix() {
+        return documentPrefix;
+    }
+
+    public void setDocumentPrefix(String documentPrefix) {
+        this.documentPrefix = documentPrefix;
     }
 
     public String getAddressLine1() {

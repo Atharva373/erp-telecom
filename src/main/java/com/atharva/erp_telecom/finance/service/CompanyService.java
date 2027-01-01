@@ -41,6 +41,7 @@ public class CompanyService {
             throw new InvalidRequestException("companyCode, companyName and currencyCode are required");
         }
         checkFiscalYear(request);
+        checkPrefix(request.getDocumentPrefix());
         if (companyRepository.existsByCompanyCode(request.getCompanyCode())) {
             throw new ConflictException("Company " + request.getCompanyCode() + " already exists");
         }
@@ -58,6 +59,22 @@ public class CompanyService {
 
     private static boolean isBlank(String s) {
         return s == null || s.isBlank();
+    }
+
+    /**
+     * Two or three capital letters. A credit note puts a C behind them, so a third letter C would make the invoices of MHC
+     * look like the credit notes of MH.
+     */
+    private void checkPrefix(String prefix) {
+        if (prefix == null) {
+            return;
+        }
+        if (!prefix.matches("[A-Z]{2}[ABD-Z]?")) {
+            throw new InvalidRequestException("documentPrefix must be two or three capital letters, and the third not a C");
+        }
+        if (companyRepository.existsByDocumentPrefix(prefix)) {
+            throw new ConflictException("Another company already uses the documentPrefix " + prefix);
+        }
     }
 
     private static void checkFiscalYear(CompanyRequest request) {
@@ -82,6 +99,15 @@ public class CompanyService {
         CompanyEntity existingCompanyEntity = find(id);
 
         CrudUtils.updateIfNotNull(existingCompanyEntity::setCompanyName,newCompany.getCompanyName());
+        String prefix = newCompany.getDocumentPrefix();
+        if (prefix != null && !prefix.equals(existingCompanyEntity.getDocumentPrefix())) {
+            // Another company could take the old one and then give out the same invoice numbers again.
+            if (existingCompanyEntity.getDocumentPrefix() != null) {
+                throw new ConflictException("The documentPrefix of a company cannot change");
+            }
+            checkPrefix(prefix);
+            existingCompanyEntity.setDocumentPrefix(prefix);
+        }
         CrudUtils.updateIfNotNull(existingCompanyEntity::setAddressLine1,newCompany.getAddressLine1());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setAddressLine2,newCompany.getAddressLine2());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setCity,newCompany.getCity());

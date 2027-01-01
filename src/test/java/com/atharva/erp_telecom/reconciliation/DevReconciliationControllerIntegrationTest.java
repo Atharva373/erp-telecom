@@ -32,7 +32,7 @@ class DevReconciliationControllerIntegrationTest extends ReconciliationTestBase 
                 .andExpect(jsonPath("$.errorAmount").value(1.5))
                 .andExpect(jsonPath("$.findings.length()").value(1))
                 .andExpect(jsonPath("$.findings[0].check").value("C7_INVOICE_USAGE"))
-                .andExpect(jsonPath("$.findings[0].record").value("invoice:INV-PHOTON_MH-000001"))
+                .andExpect(jsonPath("$.findings[0].record").value("invoice:MH-2627-000001"))
                 .andExpect(jsonPath("$.findings[0].difference").value(1.5));
         mvc.perform(get("/dev/reconciliation/runs/999")).andExpect(status().isNotFound());
     }

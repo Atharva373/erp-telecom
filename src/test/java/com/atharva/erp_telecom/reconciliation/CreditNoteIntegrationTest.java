@@ -138,7 +138,7 @@ class CreditNoteIntegrationTest extends ReconciliationTestBase {
         Map<String, Object> note = creditNote(result.creditNoteNumber());
         assertThat(journalLines(note.get("journal_entry_id"))).containsExactly(
                 "DEBIT 1150 12.50", "DEBIT 2210 1.13", "DEBIT 2220 1.12", "CREDIT 1100 14.75");
-        mvc.perform(get("/dev/billing/invoices/INV-PHOTON_MH-000001")).andExpect(status().isOk())
+        mvc.perform(get("/dev/billing/invoices/MH-2627-000001")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalAmount").value(21.83))
                 .andExpect(jsonPath("$.creditNotes.length()").value(1))
                 .andExpect(jsonPath("$.totalAfterCredits").value(7.08));

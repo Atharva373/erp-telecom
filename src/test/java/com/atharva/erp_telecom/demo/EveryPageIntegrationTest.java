@@ -22,20 +22,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class EveryPageIntegrationTest extends DemoIntegrationTestBase {
 
-    private static final Map<String, String> IN_THE_PATH = Map.of("invoiceNumber", "INV-PHOTON_MH-000001",
-            "paymentNumber", "PAY-PHOTON_MH-000001", "creditNoteNumber", "NONE", "accountCode", "1010", "code", "INR");
+    private static final Map<String, String> IN_THE_PATH = Map.of("paymentNumber", "PAY-PHOTON_MH-000001", "creditNoteNumber", "NONE", "accountCode", "1010", "code", "INR");
 
     @Test
     void noPageThatReadsFails() throws Exception {
         String admin = bearer("admin");
         String api = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
         Map<String, Map<String, Object>> paths = JsonPath.read(api, "$.paths");
+        // The number holds the financial year, and the demo counts its dates back from today.
+        String invoice = jdbc.queryForObject("SELECT MIN(invoice_number) FROM invoice", String.class);
         Map<String, Integer> answers = new TreeMap<>();
         for (var path : paths.entrySet()) {
             if (!path.getValue().containsKey("get")) {
                 continue;
             }
-            String url = path.getKey();
+            String url = path.getKey().replace("{invoiceNumber}", invoice);
             for (var value : IN_THE_PATH.entrySet()) {
                 url = url.replace("{" + value.getKey() + "}", value.getValue());
             }

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /** Issues the credit note for a usage charge that is on an invoice. Only part of a correction, never on its own. */
 @Slf4j
@@ -25,7 +26,7 @@ public class CreditNoteService {
 
     private final CreditNoteRepository creditNotes;
     private final InvoiceRepository invoices;
-    private final InvoiceNumberGenerator numbers;
+    private final DocumentNumbers numbers;
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
     private final BillingAccountRepository billingAccounts;
@@ -49,7 +50,8 @@ public class CreditNoteService {
         GstBreakdown gst = gstToCredit(invoice, usage.getAmount());
 
         CreditNoteEntity note = new CreditNoteEntity();
-        note.setCreditNoteNumber(numbers.nextCreditNote(invoice.getCompanyCode()));
+        LocalDateTime today = postingDateRule.today();
+        note.setCreditNoteNumber(numbers.next(DocumentKind.CREDIT_NOTE, invoice.getCompanyCode(), today.toLocalDate()));
         note.setInvoiceId(invoice.getInvoiceId());
         note.setUsageId(usage.getId());
         note.setFinanceProfileId(invoice.getFinanceProfileId());
@@ -71,7 +73,7 @@ public class CreditNoteService {
                 .cgstAmount(note.getCgstAmount())
                 .sgstAmount(note.getSgstAmount())
                 .igstAmount(note.getIgstAmount())
-                .postingDate(postingDateRule.today())
+                .postingDate(today)
                 .build());
         note.setPostingDate(journal.getPostingDate());
         note.setJournalEntryId(journal.getId());

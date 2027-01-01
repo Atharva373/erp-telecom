@@ -8,6 +8,7 @@ import lombok.Setter;
 public class CompanyRequest {
     private String companyCode;
     private String companyName;
+    private String documentPrefix;
     private String addressLine1;
     private String addressLine2;
     private String city;

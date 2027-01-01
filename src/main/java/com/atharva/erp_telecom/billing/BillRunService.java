@@ -63,7 +63,7 @@ public class BillRunService {
     private final EarnedFeeService earnedFees;
     private final TaxRepository taxes;
     private final CompanyRepository companies;
-    private final InvoiceNumberGenerator invoiceNumbers;
+    private final DocumentNumbers invoiceNumbers;
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
     private final PaymentAllocationRepository allocations;
@@ -75,7 +75,7 @@ public class BillRunService {
     public BillRunService(BillingAccountRepository billingAccounts, MediatedUsageRepository usage,
                           InvoiceRepository invoices, FeeService fees, EarnedFeeService earnedFees,
                           TaxRepository taxes, CompanyRepository companies,
-                          InvoiceNumberGenerator invoiceNumbers, AccountingService accountingService,
+                          DocumentNumbers invoiceNumbers, AccountingService accountingService,
                           PostingDateRule postingDateRule, PaymentAllocationRepository allocations, MatchingService matching,
                           TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
         this.billingAccounts = billingAccounts;
@@ -234,7 +234,7 @@ public class BillRunService {
         TaxEntity tax = gstRate(cycle.end());
         GstBreakdown gst = GstCalculator.from(tax)
                 .calculate(subtotal, supplierState(account.getCompanyCode()), account.getPlaceOfSupplyStateCode());
-        String number = invoiceNumbers.next(account.getCompanyCode());
+        String number = invoiceNumbers.next(DocumentKind.INVOICE, account.getCompanyCode(), cycle.end());
 
         InvoiceEntity invoice = new InvoiceEntity();
         invoice.setInvoiceNumber(number);

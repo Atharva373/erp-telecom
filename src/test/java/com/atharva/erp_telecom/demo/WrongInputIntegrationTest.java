@@ -71,6 +71,11 @@ class WrongInputIntegrationTest extends DemoIntegrationTestBase {
         refused(400, "wrong type", "POST", "/companies/create", company("C1", ", \"fiscalYearStartMonth\": \"April\""));
         refused(400, "must be a list", "POST", "/companies/create?bulk=true", company("C1", ""));
         refused(400, "bulk=true", "POST", "/companies/create", "[" + company("C1", "") + "]");
+        refused(400, "capital letters", "POST", "/companies/create", company("C1", ", \"documentPrefix\": \"M/\""));
+        // MHC would clash with the credit notes of MH.
+        refused(400, "the third not a C", "POST", "/companies/create", company("C1", ", \"documentPrefix\": \"MHC\""));
+        refused(409, "already uses", "POST", "/companies/create", company("C1", ", \"documentPrefix\": \"MH\""));
+        refused(409, "cannot change", "PATCH", "/companies/1", "{\"documentPrefix\": \"MX\"}");
         // All or none: the second company is wrong, so the first is not saved either.
         refused(409, "already exists", "POST", "/companies/create?bulk=true",
                 "[" + company("C1", "") + ", " + company("PHOTON_MH", "") + "]");
@@ -92,6 +97,8 @@ class WrongInputIntegrationTest extends DemoIntegrationTestBase {
         refused(400, "its own parent", "PATCH", "/companies/1", "{\"parentCompanyId\": 1}");
         refused(400, "its own parent", "PATCH", "/companies/1", "{\"parentCompanyId\": %d}".formatted(sub));
         refused(409, "still uses", "DELETE", "/companies/1", null);
+        send("PATCH", "/companies/" + sub, "{\"documentPrefix\": \"SUB\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentPrefix").value("SUB"));
         send("DELETE", "/companies/" + sub, null).andExpect(status().isOk());
         send("GET", "/companies/1", null).andExpect(jsonPath("$.childCompanies").isEmpty());
     }

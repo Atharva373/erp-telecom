@@ -10,7 +10,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "companies")
+@Table(name = "companies",
+        uniqueConstraints = @UniqueConstraint(name = "uk_companies_document_prefix", columnNames = "document_prefix"))
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 @Setter
@@ -25,6 +26,10 @@ public class CompanyEntity {
 
     @Column(nullable = false, length = 150)
     private String companyName; // e.g. "Photon Networks LLP - Maharashtra"
+
+    /** Start of the numbers of this company's invoices, such as MH in MH-2627-000001. */
+    @Column(length = 3)
+    private String documentPrefix;
 
     @Column(length = 255)
     private String addressLine1;

@@ -7,8 +7,8 @@
 -- Safe to re-run: existing rows with the same primary key are left alone.
 
 
-INSERT INTO companies (company_id, company_code, company_name, state_code, currency_code, parent, created_on, updated_on)
-VALUES (1, 'PHOTON_MH', 'Photon Networks LLP - Maharashtra', '27', 'INR', false, NOW(), NOW()) ON CONFLICT DO NOTHING;
+INSERT INTO companies (company_id, company_code, company_name, document_prefix, state_code, currency_code, parent, created_on, updated_on)
+VALUES (1, 'PHOTON_MH', 'Photon Networks LLP - Maharashtra', 'MH', '27', 'INR', false, NOW(), NOW()) ON CONFLICT DO NOTHING;
 INSERT INTO business_entity (business_entity_id, entity_type, first_name, last_name, legal_name, created_on, modified_on)
 VALUES (1, 'INDIVIDUAL', 'Test', 'Subscriber', 'Test Subscriber', NOW(), NOW()) ON CONFLICT DO NOTHING;
 INSERT INTO chart_of_accounts (id, account_code, account_name, category, subtype, normal_balance, active, effective_from, created_on)

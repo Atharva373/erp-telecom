@@ -23,6 +23,7 @@ public class EntityDtoMappers {
         CompanyEntity companyEntity = new CompanyEntity();
         companyEntity.setCompanyCode(request.getCompanyCode());
         companyEntity.setCompanyName(request.getCompanyName());
+        companyEntity.setDocumentPrefix(request.getDocumentPrefix());
         companyEntity.setAddressLine1(request.getAddressLine1());
         companyEntity.setAddressLine2(request.getAddressLine2());
         companyEntity.setCity(request.getCity());
@@ -51,6 +52,7 @@ public class EntityDtoMappers {
         response.setCompanyId(fetchedCompanyEntity.getCompanyId());
         response.setCompanyCode(fetchedCompanyEntity.getCompanyCode());
         response.setCompanyName(fetchedCompanyEntity.getCompanyName());
+        response.setDocumentPrefix(fetchedCompanyEntity.getDocumentPrefix());
         response.setAddressLine1(fetchedCompanyEntity.getAddressLine1());
         response.setAddressLine2(fetchedCompanyEntity.getAddressLine2());
         response.setCity(fetchedCompanyEntity.getCity());

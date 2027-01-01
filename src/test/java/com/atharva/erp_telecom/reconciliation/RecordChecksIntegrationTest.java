@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class RecordChecksIntegrationTest extends ReconciliationTestBase {
 
-    private static final String INVOICE = "invoice:INV-PHOTON_MH-000001";
+    private static final String INVOICE = "invoice:MH-2627-000001";
 
     @Autowired RecordChecks checks;
 

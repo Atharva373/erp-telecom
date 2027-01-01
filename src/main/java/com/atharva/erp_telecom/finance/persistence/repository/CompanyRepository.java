@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface CompanyRepository extends JpaRepository<CompanyEntity,Long> {
     List<CompanyEntity> findByParentCompany(CompanyEntity parent);
+    boolean existsByDocumentPrefix(String documentPrefix);
+
     boolean existsByCompanyCode(String companyCode);
     boolean existsByCurrencyCode(String currencyCode);
     Optional<CompanyEntity> findByCompanyCode(String companyCode);

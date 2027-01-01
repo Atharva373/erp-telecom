@@ -99,7 +99,7 @@ class PaymentCreditNoteIntegrationTest extends FeeTestBase {
         invoiceWithACall(94, 13);
         Object result = whileOpen(() -> pay(94, "128.62"),
                 () -> corrections.cancel("SW1", "s94", 1, "Wrong call", "test").creditNoteNumber());
-        assertThat(result.toString()).startsWith("CN-");
+        assertThat(result.toString()).startsWith("MHC-");
         assertThat(open(94)).isEqualTo("[] unused 10.62 owes -10.62");
     }
 

@@ -78,7 +78,7 @@ class Slice4DemoIntegrationTest extends ReconciliationTestBase {
                 {"sourceSystem":"SW1","eventId":"call-1","version":1,"reason":"The switch confirmed 100 seconds",
                  "corrected":{"companyCode":"PHOTON_MH","subscriberId":"SUB-1001","usageType":"VOICE",
                               "quantity":100,"unit":"SECONDS","occurredAt":"2026-12-10T10:15:30Z"}}
-                """).andExpect(status().isOk()).andExpect(jsonPath("$.creditNoteNumber").value("CN-PHOTON_MH-000001"));
+                """).andExpect(status().isOk()).andExpect(jsonPath("$.creditNoteNumber").value("MHC-2627-000001"));
         Long conflict = jdbc.queryForObject("SELECT id FROM usage_conflict", Long.class);
         send("/dev/usage/conflicts/" + conflict + "/dismiss", "{\"reason\":\"Corrected to 100 seconds\"}")
                 .andExpect(status().isOk());

@@ -2,9 +2,9 @@
 -- database, and adds the posting periods around today. The ids come from the database, so nothing here has a fixed id.
 -- docs/demo/usage-demo-seed.sql has the same accounts and rules for a developer's database.
 
-INSERT INTO companies (company_code, company_name, state_code, currency_code, parent, fiscal_year_start_month,
+INSERT INTO companies (company_code, company_name, document_prefix, state_code, currency_code, parent, fiscal_year_start_month,
                        created_on, updated_on, created_by)
-VALUES ('PHOTON_MH', 'Photon Networks LLP - Maharashtra', '27', 'INR', false, 4, NOW(), NOW(), 'demo');
+VALUES ('PHOTON_MH', 'Photon Networks LLP - Maharashtra', 'MH', '27', 'INR', false, 4, NOW(), NOW(), 'demo');
 
 INSERT INTO chart_of_accounts (account_code, account_name, category, subtype, normal_balance, active, manual_posting,
                                effective_from, created_on)
