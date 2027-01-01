@@ -13,7 +13,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "finance_profile")
+@Table(name = "finance_profile", indexes = @Index(name = "ix_finance_profile_customer", columnList = "business_entity_id"))
 @EntityListeners(AuditingEntityListener.class)
 @Data
 public class FinanceProfile {

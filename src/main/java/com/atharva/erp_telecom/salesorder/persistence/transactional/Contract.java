@@ -18,7 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "contracts")
+@Table(name = "contracts", indexes = @Index(name = "ix_contracts_billing_account", columnList = "finance_profile_id"))
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 @Setter

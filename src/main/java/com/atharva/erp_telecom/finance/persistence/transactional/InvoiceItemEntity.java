@@ -23,7 +23,8 @@ import java.time.LocalDateTime;
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_invoice_items_fee",
                 columnNames = {"contract_id", "fee_type", "first_day"}
-        )
+        ),
+        indexes = @Index(name = "ix_invoice_items_invoice", columnList = "invoice_id")
 )
 @EntityListeners(AuditingEntityListener.class)
 @Getter
