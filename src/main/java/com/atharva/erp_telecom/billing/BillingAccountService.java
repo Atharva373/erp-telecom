@@ -10,6 +10,7 @@ import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.invoicing.enums.FinanceProfileType;
+import com.atharva.erp_telecom.utils.Gstin;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

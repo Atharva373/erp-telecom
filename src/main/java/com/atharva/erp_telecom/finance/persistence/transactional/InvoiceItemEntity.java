@@ -50,6 +50,10 @@ public class InvoiceItemEntity {
     @JoinColumn(name = "tax_id")
     private TaxEntity taxEntity;
 
+    /** The SAC of the service; NULL on invoices from before slice 15. */
+    @Column(length = 6)
+    private String serviceCode;
+
     @Column(nullable = false)
     private Integer quantity    ;
 

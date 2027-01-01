@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.salesorder.dto;
 
+import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -12,6 +13,7 @@ public record ProductUpdateRequest(
         @Size(max = 100) @Pattern(regexp = NOT_BLANK, message = BLANK) String productName,
         String productDescription,
         @Size(max = 50) @Pattern(regexp = NOT_BLANK, message = BLANK) String productCategory,
+        @Pattern(regexp = Product.SERVICE_CODE, message = Product.SERVICE_CODE_MESSAGE) String serviceCode,
         Boolean active) {
 
     private static final String NOT_BLANK = "(?s).*\\S.*";

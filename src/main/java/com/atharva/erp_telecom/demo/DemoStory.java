@@ -124,7 +124,7 @@ class DemoStory {
     }
 
     private ProductResponse product(String code, String name, String monthly, String oneOff) {
-        ProductResponse product = products.createProduct(new ProductRequest(code, name, null, "MOBILE",
+        ProductResponse product = products.createProduct(new ProductRequest(code, name, null, "MOBILE", null,
                 List.of(new ChargePlanRequest(PlanType.POSTPAID, new BigDecimal(monthly),
                         oneOff == null ? null : new BigDecimal(oneOff), BillingCycle.MONTHLY, null, "INR", true))));
         LocalDate always = LocalDate.of(2020, 1, 1);

@@ -1,4 +1,4 @@
-package com.atharva.erp_telecom.billing;
+package com.atharva.erp_telecom.utils;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

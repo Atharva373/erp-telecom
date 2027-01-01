@@ -46,6 +46,7 @@ public class ProductServiceImplementation implements ProductService {
         product.setProductName(request.productName().strip());
         product.setProductDescription(request.productDescription());
         product.setProductCategory(request.productCategory().strip());
+        CrudUtils.updateIfNotNull(product::setServiceCode, request.serviceCode());
         for (ChargePlanRequest plan : request.chargePlans()) {
             product.getChargePlans().add(newPlan(product, plan));
         }
@@ -72,6 +73,7 @@ public class ProductServiceImplementation implements ProductService {
         CrudUtils.updateIfNotNull(product::setProductName, strip(request.productName()));
         CrudUtils.updateIfNotNull(product::setProductDescription, request.productDescription());
         CrudUtils.updateIfNotNull(product::setProductCategory, strip(request.productCategory()));
+        CrudUtils.updateIfNotNull(product::setServiceCode, request.serviceCode());
         CrudUtils.updateIfNotNull(product::setActive, request.active());
         return save(product);
     }

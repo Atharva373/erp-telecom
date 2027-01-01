@@ -75,6 +75,9 @@ class WrongInputIntegrationTest extends DemoIntegrationTestBase {
         // MHC would clash with the credit notes of MH.
         refused(400, "the third not a C", "POST", "/companies/create", company("C1", ", \"documentPrefix\": \"MHC\""));
         refused(409, "already uses", "POST", "/companies/create", company("C1", ", \"documentPrefix\": \"MH\""));
+        refused(400, "not a valid GSTIN of state 29", "POST", "/companies/create",
+                company("C1", ", \"stateCode\": \"29\", \"gstNumber\": \"27AAAAA0000A1Z2\""));
+        refused(400, "not a valid GSTIN", "PATCH", "/companies/1", "{\"gstNumber\": \"27AAAAA0000A1Z3\"}");
         refused(409, "cannot change", "PATCH", "/companies/1", "{\"documentPrefix\": \"MX\"}");
         // All or none: the second company is wrong, so the first is not saved either.
         refused(409, "already exists", "POST", "/companies/create?bulk=true",

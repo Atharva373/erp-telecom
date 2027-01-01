@@ -1,15 +1,16 @@
 package com.atharva.erp_telecom.finance.service;
 
 
-import com.atharva.erp_telecom.finance.dto.CompanyRequest;
-import com.atharva.erp_telecom.finance.dto.CompanyResponse;
-import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
+import com.atharva.erp_telecom.finance.dto.CompanyRequest;
+import com.atharva.erp_telecom.finance.dto.CompanyResponse;
+import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.utils.CrudUtils;
 import com.atharva.erp_telecom.utils.EntityDtoMappers;
+import com.atharva.erp_telecom.utils.Gstin;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ public class CompanyService {
         }
         checkFiscalYear(request);
         checkPrefix(request.getDocumentPrefix());
+        checkGst(request.getGstNumber(), request.getStateCode());
         if (companyRepository.existsByCompanyCode(request.getCompanyCode())) {
             throw new ConflictException("Company " + request.getCompanyCode() + " already exists");
         }
@@ -74,6 +76,13 @@ public class CompanyService {
         }
         if (companyRepository.existsByDocumentPrefix(prefix)) {
             throw new ConflictException("Another company already uses the documentPrefix " + prefix);
+        }
+    }
+
+    /** A company is registered in the state it bills from. */
+    private static void checkGst(String gstin, String stateCode) {
+        if (!isBlank(gstin) && !(Gstin.isValid(gstin) && Gstin.stateCode(gstin).equals(stateCode))) {
+            throw new InvalidRequestException("gstNumber " + gstin + " is not a valid GSTIN of state " + stateCode);
         }
     }
 
@@ -113,12 +122,14 @@ public class CompanyService {
         CrudUtils.updateIfNotNull(existingCompanyEntity::setCity,newCompany.getCity());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setState,newCompany.getState());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setStateCode,newCompany.getStateCode());
+        CrudUtils.updateIfNotNull(existingCompanyEntity::setPinCode,newCompany.getPinCode());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setGstCode,newCompany.getGstCode());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setGstNumber,newCompany.getGstNumber());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setPanNumber,newCompany.getPanNumber());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setCinNumber,newCompany.getCinNumber());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setEmail,newCompany.getEmail());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setPhoneNumber,newCompany.getPhoneNumber());
+        checkGst(existingCompanyEntity.getGstNumber(), existingCompanyEntity.getStateCode());
         checkFiscalYear(newCompany);
         CrudUtils.updateIfNotNull(existingCompanyEntity::setFiscalYearStartMonth,newCompany.getFiscalYearStartMonth());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setParent,newCompany.getIsParent());

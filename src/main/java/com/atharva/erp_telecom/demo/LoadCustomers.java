@@ -90,7 +90,7 @@ class LoadCustomers implements ApplicationRunner {
         List<ProductResponse> existing = products.getAllProducts().stream()
                 .filter(p -> p.productCode().equals(PRODUCT)).toList();
         ProductResponse product = existing.isEmpty() ? products.createProduct(new ProductRequest(PRODUCT, "Load test 199",
-                null, "MOBILE", List.of(new ChargePlanRequest(PlanType.POSTPAID, new BigDecimal("199.00"), null,
+                null, "MOBILE", null, List.of(new ChargePlanRequest(PlanType.POSTPAID, new BigDecimal("199.00"), null,
                 BillingCycle.MONTHLY, null, "INR", true)))) : existing.get(0);
         // A price that is there already is left alone, in case the app was killed between two of them.
         long plan = product.chargePlans().get(0).chargePlanId();

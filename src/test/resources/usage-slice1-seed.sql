@@ -3,8 +3,9 @@
 -- the GL accounts, the UNBILLED_REVENUE_ACCRUED and INVOICE_GENERATED posting rules, the GST_STANDARD
 -- tax row and an open December 2026 period.
 
-INSERT INTO companies (company_id, company_code, company_name, document_prefix, state_code, currency_code, parent, created_on, updated_on)
-VALUES (1, 'PHOTON_MH', 'Photon Networks LLP - Maharashtra', 'MH', '27', 'INR', false, NOW(), NOW());
+INSERT INTO companies (company_id, company_code, company_name, document_prefix, address_line1, city, pin_code, gst_number,
+                       state_code, currency_code, parent, created_on, updated_on)
+VALUES (1, 'PHOTON_MH', 'Photon Networks LLP - Maharashtra', 'MH', '1 Example Road', 'Mumbai', '400001', '27AAAAA0000A1Z2', '27', 'INR', false, NOW(), NOW());
 
 INSERT INTO business_entity (business_entity_id, entity_type, first_name, last_name, legal_name, created_on, modified_on)
 VALUES (1, 'INDIVIDUAL', 'Test', 'Subscriber', 'Test Subscriber', NOW(), NOW());

@@ -93,6 +93,30 @@ public class InvoiceEntity {
     @Column(precision = 15, scale = 2)
     private BigDecimal igstAmount;
 
+    // ---- As they were when it was issued (slice 15); NULL on older invoices ----
+
+    /** Percent, such as 18. */
+    @Column(precision = 6, scale = 3)
+    private BigDecimal gstRate;
+
+    /** The state whose GST applies, by its GST code. */
+    @Column(length = 2)
+    private String placeOfSupply;
+
+    @Embedded
+    @AttributeOverride(name = "name", column = @Column(name = "seller_name"))
+    @AttributeOverride(name = "address", column = @Column(name = "seller_address", length = 800))
+    @AttributeOverride(name = "gstin", column = @Column(name = "seller_gstin", length = 15))
+    @AttributeOverride(name = "stateCode", column = @Column(name = "seller_state_code", length = 2))
+    private InvoiceParty seller;
+
+    @Embedded
+    @AttributeOverride(name = "name", column = @Column(name = "customer_name", length = 511))
+    @AttributeOverride(name = "address", column = @Column(name = "customer_address", length = 800))
+    @AttributeOverride(name = "gstin", column = @Column(name = "customer_gstin", length = 15))
+    @AttributeOverride(name = "stateCode", column = @Column(name = "customer_state_code", length = 2))
+    private InvoiceParty customer;
+
     /** The INVOICE_GENERATED journal, set when the invoice moves to POSTED. */
     private Long journalEntryId;
 

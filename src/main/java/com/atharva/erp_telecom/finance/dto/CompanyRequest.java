@@ -14,6 +14,7 @@ public class CompanyRequest {
     private String city;
     private String state;
     private String stateCode;
+    private String pinCode;
     private String gstCode;
     private String gstNumber;
     private String panNumber;

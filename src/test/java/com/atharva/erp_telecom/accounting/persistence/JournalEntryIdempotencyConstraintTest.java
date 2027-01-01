@@ -5,8 +5,13 @@ import com.atharva.erp_telecom.accounting.persistence.repository.JournalEntryRep
 import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,10 +22,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Proves the guarantee lives in the database, not only in Java code:
  * a second journal with the same idempotency key is rejected by the unique constraint.
- * Runs against in-memory H2 (replaces MySQL for this test only).
  */
+@Testcontainers(disabledWithoutDocker = true)
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class JournalEntryIdempotencyConstraintTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17");
 
     @Autowired private JournalEntryRepository repository;
 

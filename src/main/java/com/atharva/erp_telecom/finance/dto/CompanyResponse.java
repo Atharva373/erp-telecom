@@ -19,6 +19,7 @@ public class CompanyResponse {
     private String city;
     private String state;
     private String stateCode;
+    private String pinCode;
     private String gstCode;
     private String gstNumber;
     private String panNumber;
@@ -95,6 +96,14 @@ public class CompanyResponse {
 
     public void setState(String state) {
         this.state = state;
+    }
+
+    public String getPinCode() {
+        return pinCode;
+    }
+
+    public void setPinCode(String pinCode) {
+        this.pinCode = pinCode;
     }
 
     public String getStateCode() {

@@ -1,10 +1,10 @@
-package com.atharva.erp_telecom.billing;
+package com.atharva.erp_telecom.utils;
 
 /**
  * Checks a GSTIN: 2 digits for the GST state, a 10 character PAN, an entity number, Z and a check character.
  * It finds typing mistakes. Whether the number is registered is known only to the GST portal.
  */
-final class Gstin {
+public final class Gstin {
 
     private static final String FORMAT = "[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]";
     private static final String DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -12,11 +12,11 @@ final class Gstin {
     private Gstin() {
     }
 
-    static boolean isValid(String gstin) {
+    public static boolean isValid(String gstin) {
         return gstin.matches(FORMAT) && gstin.charAt(14) == checkCharacter(gstin);
     }
 
-    static String stateCode(String gstin) {
+    public static String stateCode(String gstin) {
         return gstin.substring(0, 2);
     }
 

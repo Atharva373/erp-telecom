@@ -5,19 +5,19 @@ import com.atharva.erp_telecom.accounting.service.AccountingService;
 import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.accounting.service.PostingResult;
 import com.atharva.erp_telecom.crm.persistence.masterdata.BusinessEntity;
-import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 import com.atharva.erp_telecom.finance.persistence.masterdata.FinanceProfile;
 import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
-import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.InvoiceRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.TaxRepository;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceEntity;
 import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceItemEntity;
+import com.atharva.erp_telecom.finance.persistence.transactional.InvoiceParty;
 import com.atharva.erp_telecom.invoicing.enums.InvoiceStatus;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.mediation.MediatedUsageRepository;
 import com.atharva.erp_telecom.receivables.MatchingService;
 import com.atharva.erp_telecom.receivables.PaymentAllocationRepository;
+import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,8 +30,10 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The bill run: turns plan fees and POSTED usage into one GST invoice per billing account per cycle, then posts
@@ -62,7 +64,7 @@ public class BillRunService {
     private final FeeService fees;
     private final EarnedFeeService earnedFees;
     private final TaxRepository taxes;
-    private final CompanyRepository companies;
+    private final InvoiceParties parties;
     private final DocumentNumbers invoiceNumbers;
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
@@ -74,7 +76,7 @@ public class BillRunService {
 
     public BillRunService(BillingAccountRepository billingAccounts, MediatedUsageRepository usage,
                           InvoiceRepository invoices, FeeService fees, EarnedFeeService earnedFees,
-                          TaxRepository taxes, CompanyRepository companies,
+                          TaxRepository taxes, InvoiceParties parties,
                           DocumentNumbers invoiceNumbers, AccountingService accountingService,
                           PostingDateRule postingDateRule, PaymentAllocationRepository allocations, MatchingService matching,
                           TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
@@ -84,7 +86,7 @@ public class BillRunService {
         this.fees = fees;
         this.earnedFees = earnedFees;
         this.taxes = taxes;
-        this.companies = companies;
+        this.parties = parties;
         this.invoiceNumbers = invoiceNumbers;
         this.accountingService = accountingService;
         this.postingDateRule = postingDateRule;
@@ -98,6 +100,7 @@ public class BillRunService {
     public BillRunResult run(LocalDate runDate) {
         log.info("Bill run started for runDate={}", runDate);
         List<String> numbers = new ArrayList<>();
+        Set<String> problems = new LinkedHashSet<>();
         int resumed = 0, created = 0, skipped = 0, failed = 0, due = 0;
 
         // 1. Crash recovery first: invoices saved by an earlier run whose journal is not confirmed.
@@ -134,6 +137,11 @@ public class BillRunService {
                     log.warn("Invoice {} issued but not posted; the next run will post it",
                             invoice.get().getInvoiceNumber(), e);
                 }
+            } catch (BillingRefusedException e) {
+                failed++;
+                if (problems.add(e.getMessage())) {
+                    log.warn("Billing account {} not billed: {}", account.getFinanceProfileId(), e.getMessage());
+                }
             } catch (RuntimeException e) {
                 failed++;
                 log.warn("Bill run failed for billing account {}", account.getFinanceProfileId(), e);
@@ -150,7 +158,8 @@ public class BillRunService {
             }
         }
 
-        BillRunResult result = new BillRunResult(runDate, due, created, resumed, skipped, failed, numbers);
+        BillRunResult result = new BillRunResult(runDate, due, created, resumed, skipped, failed, numbers,
+                List.copyOf(problems));
         log.info("Bill run finished: {}", result);
         return result;
     }
@@ -231,9 +240,11 @@ public class BillRunService {
                                      List<UsageInvoiceLine> usageLines) {
         BigDecimal subtotal = dueFees.stream().map(f -> f.fee().amount())
                 .reduce(UsageInvoiceLine.subtotal(usageLines), BigDecimal::add);
+        InvoiceParty seller = parties.seller(account.getCompanyCode());
+        InvoiceParty customer = parties.customerToBill(account, subtotal);
         TaxEntity tax = gstRate(cycle.end());
         GstBreakdown gst = GstCalculator.from(tax)
-                .calculate(subtotal, supplierState(account.getCompanyCode()), account.getPlaceOfSupplyStateCode());
+                .calculate(subtotal, seller.stateCode(), account.getPlaceOfSupplyStateCode());
         String number = invoiceNumbers.next(DocumentKind.INVOICE, account.getCompanyCode(), cycle.end());
 
         InvoiceEntity invoice = new InvoiceEntity();
@@ -244,6 +255,10 @@ public class BillRunService {
         invoice.setFinanceProfileId(account.getFinanceProfileId());
         invoice.setCompanyCode(account.getCompanyCode());
         invoice.setCurrencyCode(account.getCurrencyCode());
+        invoice.setSeller(seller);
+        invoice.setCustomer(customer);
+        invoice.setPlaceOfSupply(account.getPlaceOfSupplyStateCode());
+        invoice.setGstRate(tax.getIgstPercentage());
         invoice.setCycleStart(cycle.start());
         invoice.setCycleEnd(cycle.end());
         // Dated at the end of the cycle, so the journal lands in the same period as the usage while that is open.
@@ -262,6 +277,7 @@ public class BillRunService {
         for (InvoiceFee due : dueFees) {
             InvoiceItemEntity item = newItem(number + "-" + n++, due.fee().amount(), tax);
             item.setProduct(due.subscription().getProduct());
+            item.setServiceCode(due.subscription().getProduct().getServiceCode());
             item.setContractId(due.subscription().getContractId());
             item.setFeeType(due.fee().type());
             item.setFirstDay(due.fee().firstDay());
@@ -273,6 +289,8 @@ public class BillRunService {
         }
         for (UsageInvoiceLine line : usageLines) {
             InvoiceItemEntity item = newItem(number + "-" + n++, line.amount(), tax);
+            // Calls, data and messages are all part of the mobile service.
+            item.setServiceCode(Product.MOBILE_SERVICES);
             item.setUsageType(line.usageType());
             item.setQuantity(line.records());
             item.setUsageQuantity(line.quantity());
@@ -303,12 +321,6 @@ public class BillRunService {
             throw new IllegalStateException("Tax " + GST_TAX_CODE + " is not effective on " + onDate);
         }
         return tax;
-    }
-
-    private String supplierState(String companyCode) {
-        return companies.findByCompanyCode(companyCode)
-                .map(CompanyEntity::getStateCode)
-                .orElseThrow(() -> new IllegalStateException("Company " + companyCode + " not found"));
     }
 
     private static BigDecimal zeroIfNull(BigDecimal value) {

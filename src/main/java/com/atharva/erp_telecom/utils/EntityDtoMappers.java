@@ -29,6 +29,7 @@ public class EntityDtoMappers {
         companyEntity.setCity(request.getCity());
         companyEntity.setState(request.getState());
         companyEntity.setStateCode(request.getStateCode());
+        companyEntity.setPinCode(request.getPinCode());
         companyEntity.setGstCode(request.getGstCode());
         companyEntity.setGstNumber(request.getGstNumber());
         companyEntity.setPanNumber(request.getPanNumber());
@@ -58,6 +59,7 @@ public class EntityDtoMappers {
         response.setCity(fetchedCompanyEntity.getCity());
         response.setState(fetchedCompanyEntity.getState());
         response.setStateCode(fetchedCompanyEntity.getStateCode());
+        response.setPinCode(fetchedCompanyEntity.getPinCode());
         response.setGstCode(fetchedCompanyEntity.getGstCode());
         response.setGstNumber(fetchedCompanyEntity.getGstNumber());
         response.setPanNumber(fetchedCompanyEntity.getPanNumber());
