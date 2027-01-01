@@ -16,6 +16,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -33,6 +35,7 @@ class UsagePipelineTest {
     @Mock MediationService mediation;
     @Mock AccountingService accounting;
     @Mock PostingDateRule postingDates;
+    @Mock PlatformTransactionManager transactions;
 
     UsagePipeline pipeline;
     static final LocalDateTime JOURNAL_DATE = LocalDateTime.of(2027, 1, 5, 10, 0);
@@ -40,7 +43,8 @@ class UsagePipelineTest {
 
     @BeforeEach
     void setUp() {
-        pipeline = new UsagePipeline(mediation, accounting, postingDates, ZoneId.of("Asia/Kolkata"));
+        pipeline = new UsagePipeline(mediation, accounting, postingDates, ZoneId.of("Asia/Kolkata"),
+                new TransactionTemplate(transactions));
         // By default every period is open: each date is kept.
         lenient().when(postingDates.dateFor(any(), any())).thenAnswer(call -> call.getArgument(1));
     }
@@ -72,17 +76,42 @@ class UsagePipelineTest {
     void newEventIsRatedPostedAndMarked() {
         when(mediation.find(event)).thenReturn(Optional.empty());
         when(mediation.mediateAndRate(event)).thenReturn(row(MediationStatus.RATED));
-        when(accounting.process(any())).thenReturn(PostingResult.posted(journal(99L)));
+        when(accounting.postInTransaction(any())).thenReturn(journal(99L));
 
         assertThat(pipeline.handle(event)).isEqualTo(UsageOutcome.POSTED);
 
         ArgumentCaptor<UsageAccountingEvent> posted = ArgumentCaptor.forClass(UsageAccountingEvent.class);
-        verify(accounting).process(posted.capture());
+        verify(accounting).postInTransaction(posted.capture());
+        verify(transactions, times(1)).commit(any());
         assertThat(posted.getValue().getSourceTransactionId()).isEqualTo("SWITCH-PUNE-01:evt-1");
         assertThat(posted.getValue().getAmount()).isEqualByComparingTo("12.50");
         // 10:15:30Z is 15:45:30 in India: the posting date uses the ledger zone
         assertThat(posted.getValue().getPostingDate()).isEqualTo(LocalDateTime.of(2026, 12, 10, 15, 45, 30));
         verify(mediation).markPosted(7L, 99L, JOURNAL_DATE);
+    }
+
+    @Test
+    void aFailedPostingLeavesThePricedRowForLater() {
+        when(mediation.find(event)).thenReturn(Optional.empty());
+        when(mediation.mediateAndRate(event)).thenReturn(row(MediationStatus.RATED));
+        when(accounting.postInTransaction(any())).thenThrow(new IllegalStateException("No open period"));
+        when(accounting.process(any())).thenThrow(new IllegalStateException("No open period"));
+
+        assertThatThrownBy(() -> pipeline.handle(event)).hasMessage("No open period");
+
+        // First in the transaction that is rolled back, then in one of its own.
+        verify(transactions).rollback(any());
+        verify(mediation, times(2)).mediateAndRate(event);
+        verify(mediation, never()).markPosted(any(), any(), any());
+    }
+
+    @Test
+    void anInvalidEventIsRefusedAtOnce() {
+        when(mediation.find(event)).thenReturn(Optional.empty());
+        when(mediation.mediateAndRate(event)).thenThrow(new InvalidUsageEventException("No subscription"));
+
+        assertThatThrownBy(() -> pipeline.handle(event)).isInstanceOf(InvalidUsageEventException.class);
+        verify(mediation, times(1)).mediateAndRate(event);
     }
 
     @Test

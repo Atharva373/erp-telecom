@@ -1,16 +1,19 @@
 package com.atharva.erp_telecom.usage;
 
 import com.atharva.erp_telecom.accounting.domain.event.UsageAccountingEvent;
+import com.atharva.erp_telecom.accounting.persistence.transactional.JournalEntryEntity;
 import com.atharva.erp_telecom.accounting.service.AccountingService;
 import com.atharva.erp_telecom.accounting.service.PostingDateRule;
 import com.atharva.erp_telecom.accounting.service.PostingResult;
 import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.mediation.MediationService;
+import com.atharva.erp_telecom.mediation.MediationStatus;
 import com.atharva.erp_telecom.mediation.PayloadHash;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -18,12 +21,17 @@ import java.time.ZoneId;
 /**
  * One usage event -> at most one mediated row -> at most one journal. A correction adds the next row (KDD-53).
  *
- * Deliberately NOT @Transactional. It runs two short transactions:
+ * A new record takes the short way: the row, its journal and the mark POSTED are saved in one transaction, so there
+ * is one commit and nothing half done (KDD-168).
+ *
+ * When that fails for any reason, nothing of it is left and the record goes step by step:
  *   1. MediationService.mediateAndRate() commits the row with status RATED.
  *   2. AccountingService.process() posts the journal in its own transaction (it must be
  *      called outside any transaction, see ADR 0001), then the row is marked POSTED.
- * If the process dies between the two, redelivery finds the RATED row and resumes at step 2.
- * The ledger's idempotency key guarantees that resuming can never post twice.
+ * So a record that cannot be posted now is still saved with its price, and redelivery finds the RATED row and resumes
+ * at step 2. The ledger's idempotency key guarantees that resuming can never post twice.
+ *
+ * The class itself is deliberately NOT @Transactional, because of step 2.
  */
 @Slf4j
 @Service
@@ -34,11 +42,23 @@ public class UsagePipeline {
     private final AccountingService accountingService;
     private final PostingDateRule postingDateRule;
     private final ZoneId ledgerZone;
+    private final TransactionTemplate transaction;
 
     public UsageOutcome handle(UsageEvent event) {
         event.validate();
 
         MediatedUsageEntity row = mediationService.find(event).orElse(null);
+        if (row == null) {
+            try {
+                return transaction.execute(status -> saveAndPost(event));
+            } catch (InvalidUsageEventException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                // Mostly a copy that another worker saved first, or a closed month. Each step alone decides what to do.
+                log.info("Usage event sourceTxId={} goes step by step: {}", event.sourceTransactionId(), e.toString());
+                row = mediationService.find(event).orElse(null);
+            }
+        }
         if (row == null) {
             try {
                 row = mediationService.mediateAndRate(event);
@@ -62,6 +82,16 @@ public class UsagePipeline {
             case ZERO_RATED -> UsageOutcome.ZERO_RATED;
             case RATED -> post(row);
         };
+    }
+
+    private UsageOutcome saveAndPost(UsageEvent event) {
+        MediatedUsageEntity row = mediationService.mediateAndRate(event);
+        if (row.getStatus() == MediationStatus.ZERO_RATED) {
+            return UsageOutcome.ZERO_RATED;
+        }
+        JournalEntryEntity journal = accountingService.postInTransaction(toAccountingEvent(row));
+        mediationService.markPosted(row.getId(), journal.getId(), journal.getPostingDate());
+        return UsageOutcome.POSTED;
     }
 
     /**
