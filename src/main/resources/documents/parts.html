@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <title>Parts that the printed documents share</title>
+    <style th:fragment="print-style(number)" th:inline="css">
+        @page {
+            size: A4; margin: 18mm 16mm 20mm 16mm;
+            @bottom-left { content: "[(${number})]"; font: 8pt Noto; color: #6b7280 }
+            @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Noto; color: #6b7280 }
+        }
+        body { font-family: Noto; font-size: 9pt; color: #1f2937; line-height: 1.4 }
+        table { width: 100%; border-collapse: collapse }
+        td, th { vertical-align: top; text-align: left; padding: 0 }
+        h1 { font-size: 17pt; margin: 0; color: #1e3a5f }
+        .right { text-align: right }
+        .small { color: #6b7280; font-size: 8pt }
+        .head { border-bottom: 2px solid #1e3a5f }
+        .head td { padding-bottom: 4mm }
+        .boxes td { width: 50%; padding: 5mm 0 }
+        .boxes td td { padding: 0.6mm 0 }
+        /* A long invoice repeats the head of this table on each page and never cuts a line in two. */
+        .lines { -fs-table-paginate: paginate }
+        .lines th { border-bottom: 1px solid #1e3a5f; padding: 2mm 3mm 2mm 0; font-size: 8pt; color: #1e3a5f }
+        .lines td { border-bottom: 1px solid #e5e7eb; padding: 2mm 3mm 2mm 0 }
+        .lines tr { page-break-inside: avoid }
+        .lines .right { white-space: nowrap }
+        .lines th:last-child, .lines td:last-child { padding-right: 0 }
+        .sum { width: 46%; margin-left: 54%; margin-top: 4mm; page-break-inside: avoid }
+        .sum td { padding: 1mm 0 }
+        .total td { border-top: 2px solid #1e3a5f; font-size: 11pt; font-weight: bold; padding-top: 2mm }
+        .foot { margin-top: 9mm; border-top: 1px solid #e5e7eb; padding-top: 3mm }
+    </style>
+</head>
+<body>
+<table class="head" th:fragment="letter-head(title, seller)">
+    <tr>
+        <td><h1 th:text="${title}">Tax invoice</h1></td>
+        <td class="right"><b th:text="${seller.name()}">Photon</b><th:block th:each="line : ${seller.lines()}"><br/><span th:text="${line}">Mumbai</span></th:block></td>
+    </tr>
+</table>
+<th:block th:fragment="billed-to(customer)">
+    <span class="small">Billed to</span><br/><b th:text="${customer.name()}">Asha Rao</b><th:block th:each="line : ${customer.lines()}"><br/><span th:text="${line}">Pune</span></th:block>
+</th:block>
+<table class="sum" th:fragment="sum(taxableValue, taxes, totalName, total)">
+    <tr><td>Taxable value</td><td class="right" th:text="${taxableValue}">713.90</td></tr>
+    <tr th:each="tax : ${taxes}"><td th:text="${tax.name()}">CGST 9%</td><td class="right" th:text="${tax.amount()}">64.25</td></tr>
+    <tr class="total"><td th:text="${totalName}">Total</td><td class="right" th:text="${total}">₹ 842.40</td></tr>
+</table>
+</body>
+</html>
