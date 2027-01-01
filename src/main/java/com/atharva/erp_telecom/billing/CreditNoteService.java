@@ -11,6 +11,7 @@ import com.atharva.erp_telecom.mediation.MediatedUsageEntity;
 import com.atharva.erp_telecom.receivables.MatchingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class CreditNoteService {
     private final PostingDateRule postingDateRule;
     private final BillingAccountRepository billingAccounts;
     private final MatchingService matching;
+    private final ApplicationEventPublisher events;
 
     /**
      * Credits this charge and its GST and posts the journal, in the caller's transaction, which must hold the
@@ -80,6 +82,7 @@ public class CreditNoteService {
         log.info("Credit note {} of {} for invoice {}", note.getCreditNoteNumber(), note.getTotalAmount(),
                 invoice.getInvoiceNumber());
         creditNotes.saveAndFlush(note);
+        events.publishEvent(new DocumentIssued(DocumentKind.CREDIT_NOTE, note.getCreditNoteNumber(), note.getFinanceProfileId()));
         // An invoice that was paid already now has too much: that money goes to the next open invoice.
         matching.match(invoice.getFinanceProfileId());
         return note;

@@ -20,6 +20,7 @@ import com.atharva.erp_telecom.receivables.PaymentAllocationRepository;
 import com.atharva.erp_telecom.salesorder.persistence.masterdata.Product;
 import jakarta.persistence.EntityManager;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -71,6 +72,7 @@ public class BillRunService {
     private final PaymentAllocationRepository allocations;
     private final MatchingService matching;
     private final TransactionTemplate tx;
+    private final ApplicationEventPublisher events;
     private final EntityManager em;
     private final ZoneId ledgerZone;
 
@@ -79,7 +81,7 @@ public class BillRunService {
                           TaxRepository taxes, InvoiceParties parties,
                           DocumentNumbers invoiceNumbers, AccountingService accountingService,
                           PostingDateRule postingDateRule, PaymentAllocationRepository allocations, MatchingService matching,
-                          TransactionTemplate tx, EntityManager em, ZoneId ledgerZone) {
+                          TransactionTemplate tx, ApplicationEventPublisher events, EntityManager em, ZoneId ledgerZone) {
         this.billingAccounts = billingAccounts;
         this.usage = usage;
         this.invoices = invoices;
@@ -93,6 +95,7 @@ public class BillRunService {
         this.allocations = allocations;
         this.matching = matching;
         this.tx = tx;
+        this.events = events;
         this.em = em;
         this.ledgerZone = ledgerZone;
     }
@@ -228,6 +231,7 @@ public class BillRunService {
             fresh.setStatus(InvoiceStatus.POSTED);
             fresh.setJournalEntryId(journalId);
             fresh.setPostingDate(postingDate);
+            events.publishEvent(new DocumentIssued(DocumentKind.INVOICE, fresh.getInvoiceNumber(), fresh.getFinanceProfileId()));
         });
         invoice.setStatus(InvoiceStatus.POSTED);
         invoice.setJournalEntryId(journalId);
