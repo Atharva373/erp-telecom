@@ -2,6 +2,7 @@ package com.atharva.erp_telecom.demo;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -26,6 +27,10 @@ class DemoData implements ApplicationRunner {
     private final DemoStory story;
     private final DemoUsers users;
 
+    /** The port of the computer, which is not always the one inside the container (PHOTON_PORT). */
+    @Value("${photon.demo.port:${server.port}}")
+    private String port;
+
     @Override
     public void run(ApplicationArguments args) {
         if (exists("SELECT EXISTS (SELECT 1 FROM companies) OR EXISTS (SELECT 1 FROM users) "
@@ -42,7 +47,7 @@ class DemoData implements ApplicationRunner {
         base.create();
         story.tell();
         users.create();
-        log.info("The demo is ready: http://localhost:8001/swagger-ui.html");
+        log.info("The demo is ready: http://localhost:{}/swagger-ui.html", port);
     }
 
     private boolean exists(String sql) {

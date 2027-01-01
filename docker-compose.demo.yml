@@ -46,6 +46,7 @@ services:
       SPRING_PROFILES_ACTIVE: demo
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/photon_erp
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PHOTON_DEMO_PORT: ${PHOTON_PORT:-8001}
     ports:
       # Another port when 8001 is taken: PHOTON_PORT=8080 docker compose ...
       - "127.0.0.1:${PHOTON_PORT:-8001}:8001"
