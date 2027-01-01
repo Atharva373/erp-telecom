@@ -45,6 +45,6 @@ public class PostingRuleController {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         service.delete(id);
-        return ResponseEntity.ok("Order Deleted for Id: "+id);
+        return ResponseEntity.ok("Posting rule deleted: " + id);
     }
 }

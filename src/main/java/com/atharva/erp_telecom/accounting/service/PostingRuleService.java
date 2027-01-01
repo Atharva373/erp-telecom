@@ -5,6 +5,7 @@ import com.atharva.erp_telecom.accounting.dto.PostingRuleResponse;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingRuleEntity;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingRuleLineEntity;
 import com.atharva.erp_telecom.exception.custom_exceptions.IllegalPostingRuleException;
+import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.accounting.persistence.repository.ChartOfAccountRepository;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.accounting.persistence.repository.PostingRuleRepository;
@@ -42,6 +43,7 @@ public class PostingRuleService {
 
     @Transactional
     public PostingRuleResponse createPostingRule(PostingRuleRequest request){
+        checkComplete(request);
         PostingRuleEntity rule = EntityDtoMappers.mapPostingRuleRequestToPostingRuleEntity(request,chartOfAccountRepository,companyRepository);
 
         if (rule.getLines() != null) {
@@ -90,6 +92,7 @@ public class PostingRuleService {
         PostingRuleEntity existing = postingRuleRepository.findById(id)
                 .orElseThrow(() -> new IllegalPostingRuleException("Posting rule not found"));
 
+        checkComplete(request);
         PostingRuleEntity incoming = EntityDtoMappers.mapPostingRuleRequestToPostingRuleEntity(request,chartOfAccountRepository,companyRepository);
 
         postingRuleValidator.validate(incoming);
@@ -114,8 +117,18 @@ public class PostingRuleService {
         return EntityDtoMappers.mapPostingRuleToPostingRuleResponse(saved);
     }
 
+    @Transactional
     public void delete(Long id) {
-        postingRuleRepository.deleteById(id);
+        postingRuleRepository.delete(postingRuleRepository.findById(id)
+                .orElseThrow(() -> new IllegalPostingRuleException("Posting rule not found")));
+    }
+
+    /** What has to be there before the rule can be built; PostingRuleValidator then checks the content. */
+    private static void checkComplete(PostingRuleRequest request) {
+        if (request.getCompanyCode() == null || request.getCompanyCode().isBlank()
+                || request.getLines() == null || request.getLines().isEmpty()) {
+            throw new InvalidRequestException("companyCode and lines are required");
+        }
     }
 
 }

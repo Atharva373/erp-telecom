@@ -154,7 +154,8 @@ public class TaxEntity {
         this.effectiveTo = effectiveTo;
     }
 
+    /** What a customer pays: CGST plus SGST, or IGST instead of both. Never all three. */
     public BigDecimal getTotalTaxPercentage() {
-        return cgstPercentage.add(sgstPercentage).add(igstPercentage);
+        return cgstPercentage.add(sgstPercentage);
     }
 }

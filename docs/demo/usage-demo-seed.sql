@@ -67,7 +67,7 @@ VALUES (3, '1100', 'Accounts Receivable', 'ASSET', 'ACCOUNTS_RECEIVABLE', 'DEBIT
        (7, '4200', 'Subscription Revenue', 'REVENUE', 'SUBSCRIPTION_REVENUE', 'CREDIT', true, '2026-01-01', NOW()),
        (8, '4300', 'One-off Fee Revenue', 'REVENUE', 'ONE_TIME_REVENUE', 'CREDIT', true, '2026-01-01', NOW()) ON CONFLICT DO NOTHING;
 -- CGST and SGST apply together (9 + 9) for an intra-state supply; IGST (18) applies alone for
--- inter-state. Never add all three: TaxEntity.getTotalTaxPercentage() would say 36.
+-- inter-state. Never add all three.
 INSERT INTO taxes (tax_id, tax_code, tax_name, cgst_percentage, sgst_percentage, igst_percentage, is_active,
                    description, effective_from, created_on, updated_on)
 VALUES (1, 'GST_STANDARD', 'GST 18% (telecom services)', 9, 9, 18, true,

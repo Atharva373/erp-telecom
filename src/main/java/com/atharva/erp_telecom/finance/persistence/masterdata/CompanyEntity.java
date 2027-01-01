@@ -1,21 +1,16 @@
 package com.atharva.erp_telecom.finance.persistence.masterdata;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.ToString;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Entity
 @Table(name = "companies")
-@ToString
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 @Setter
@@ -88,12 +83,7 @@ public class CompanyEntity {
      */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_company_id")
-    @JsonManagedReference
     private CompanyEntity parentCompany;
-
-    @OneToMany(mappedBy = "parentCompany", cascade = CascadeType.ALL)
-    @JsonBackReference
-    private List<CompanyEntity> childCompanies;
 
     // --- Audit Fields ---
     @CreatedDate

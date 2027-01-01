@@ -22,10 +22,10 @@ public class AccountingMappers {
     public PostingPeriodEntity toPostingPeriodEntity(PostingPeriodRequest request, CompanyEntity company){
         PostingPeriodEntity period = new PostingPeriodEntity();
         period.setCompany(company);
-        period.setFiscalYear(request.getFiscalYear());
-        period.setPostingPeriod(request.getPostingPeriod());
-        period.setPeriodStart(request.getPeriodStart());
-        period.setPeriodEnd(request.getPeriodEnd());
+        period.setFiscalYear(request.fiscalYear());
+        period.setPostingPeriod(request.postingPeriod());
+        period.setPeriodStart(request.periodStart());
+        period.setPeriodEnd(request.periodEnd());
         period.setStatus(PeriodStatus.OPEN);
         return period;
     }
@@ -37,6 +37,7 @@ public class AccountingMappers {
         if (entity == null) return null;
 
         PostingPeriodResponse response = new PostingPeriodResponse();
+        response.setId(entity.getId());
         response.setCompanyCode(entity.getCompany() != null ? entity.getCompany().getCompanyCode() : null);
         response.setFiscalYear(entity.getFiscalYear());
         response.setPostingPeriod(entity.getPostingPeriod());
@@ -44,6 +45,7 @@ public class AccountingMappers {
         response.setPeriodEnd(entity.getPeriodEnd());
         response.setStatus(entity.getStatus());
         response.setClosedOn(entity.getClosedOn());
+        response.setClosedBy(entity.getClosedBy());
 
         return response;
     }

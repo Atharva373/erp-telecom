@@ -4,14 +4,16 @@ package com.atharva.erp_telecom.finance.service;
 import com.atharva.erp_telecom.finance.dto.TaxRequest;
 import com.atharva.erp_telecom.finance.dto.TaxResponse;
 import com.atharva.erp_telecom.finance.persistence.masterdata.TaxEntity;
+import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
+import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.finance.persistence.repository.TaxRepository;
 import com.atharva.erp_telecom.utils.CrudUtils;
-import jakarta.transaction.Transactional;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -20,24 +22,42 @@ import java.util.Map;
 @Service
 public class TaxService {
 
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
+
     private final TaxRepository taxRepository;
-    @Autowired
+
     public TaxService(TaxRepository taxRepository) {
         this.taxRepository = taxRepository;
     }
-    @Transactional
-    public TaxResponse createTax(TaxRequest request){
-        TaxEntity mappedTaxEntityEntity = mapTaxRequestToEntity(request);
-        TaxEntity savedTaxEntityEntity = taxRepository.save(mappedTaxEntityEntity);
-        return mapTaxEntityToResponse(savedTaxEntityEntity);
-    }
 
+    /** All or none: one wrong tax and nothing is saved. */
     @Transactional
     public List<TaxResponse> createTaxes(List<TaxRequest> requests){
-        List<TaxEntity> saved = taxRepository.saveAll(
-                requests.stream().map(this::mapTaxRequestToEntity).toList()
-        );
-        return saved.stream().map(this::mapTaxEntityToResponse).toList();
+        return requests.stream().map(request -> {
+            TaxEntity tax = mapTaxRequestToEntity(request);
+            check(tax);
+            if (taxRepository.findByTaxCode(tax.getTaxCode()).isPresent()) {
+                throw new ConflictException("Tax " + tax.getTaxCode() + " already exists");
+            }
+            return mapTaxEntityToResponse(taxRepository.save(tax));
+        }).toList();
+    }
+
+    /**
+     * GST inside a state is split equally into CGST and SGST; between states the same total is IGST. A row that breaks
+     * this would only fail in the next bill run, or tax customers in other states differently.
+     */
+    private static void check(TaxEntity tax) {
+        if (tax.getTaxCode() == null || tax.getTaxCode().isBlank() || tax.getTaxName() == null || tax.getTaxName().isBlank()
+                || tax.getCgstPercentage() == null || tax.getSgstPercentage() == null || tax.getIgstPercentage() == null) {
+            throw new InvalidRequestException(
+                    "taxCode, taxName, cgstPercentage, sgstPercentage and igstPercentage are required");
+        }
+        if (tax.getCgstPercentage().signum() < 0 || tax.getIgstPercentage().compareTo(HUNDRED) > 0
+                || tax.getCgstPercentage().compareTo(tax.getSgstPercentage()) != 0
+                || tax.getIgstPercentage().compareTo(tax.getTotalTaxPercentage()) != 0) {
+            throw new InvalidRequestException("cgstPercentage and sgstPercentage must be equal, and together igstPercentage");
+        }
     }
 
     public List<TaxResponse> getAllTaxes(){
@@ -65,6 +85,7 @@ public class TaxService {
         CrudUtils.updateIfNotNull(existingTaxEntity::setDescription, request.getDescription());
         CrudUtils.updateIfNotNull(existingTaxEntity::setEffectiveFrom, request.getEffectiveFrom());
         CrudUtils.updateIfNotNull(existingTaxEntity::setEffectiveTo, request.getEffectiveTo());
+        check(existingTaxEntity);
         existingTaxEntity.setUpdatedOn(LocalDateTime.now());
 
         TaxEntity updated = taxRepository.save(existingTaxEntity);

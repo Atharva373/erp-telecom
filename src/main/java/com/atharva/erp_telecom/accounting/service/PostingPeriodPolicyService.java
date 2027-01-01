@@ -3,6 +3,8 @@ package com.atharva.erp_telecom.accounting.service;
 import com.atharva.erp_telecom.accounting.dto.PostingPeriodPolicyRequest;
 import com.atharva.erp_telecom.accounting.persistence.config.PostingPeriodPolicyEntity;
 import com.atharva.erp_telecom.accounting.persistence.repository.PostingPeriodPolicyRepository;
+import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
+import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,9 +14,11 @@ import java.time.LocalDate;
 public class PostingPeriodPolicyService {
 
     private final PostingPeriodPolicyRepository repository;
+    private final CompanyRepository companies;
 
-    public PostingPeriodPolicyService(PostingPeriodPolicyRepository repository) {
+    public PostingPeriodPolicyService(PostingPeriodPolicyRepository repository, CompanyRepository companies) {
         this.repository = repository;
+        this.companies = companies;
     }
 
     /**
@@ -23,6 +27,9 @@ public class PostingPeriodPolicyService {
      */
     @Transactional
     public PostingPeriodPolicyEntity create(PostingPeriodPolicyRequest request) {
+        if (!companies.existsByCompanyCode(request.companyCode())) {
+            throw new ResourceNotFoundException("Company " + request.companyCode() + " not found");
+        }
         PostingPeriodPolicyEntity policy = new PostingPeriodPolicyEntity();
         policy.setCompanyCode(request.companyCode());
         if (request.bufferBeforeEndMinutes() != null) policy.setBufferBeforeEndMinutes(request.bufferBeforeEndMinutes());
@@ -42,7 +49,7 @@ public class PostingPeriodPolicyService {
     ) {
         return repository.findEffectivePolicy(companyCode, onDate)
                 .orElseThrow(() ->
-                        new IllegalStateException(
+                        new ResourceNotFoundException(
                                 "No active Posting Period Policy found for company " + companyCode
                         )
                 );

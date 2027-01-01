@@ -1,11 +1,15 @@
 package com.atharva.erp_telecom.finance.dto;
 
-import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 public class CompanyResponse {
+
+    /** A company below this one. */
+    public record Child(Long companyId, String companyCode, String companyName) {
+    }
+
     private Long companyId;
     private String companyCode;
     private String companyName;
@@ -24,7 +28,7 @@ public class CompanyResponse {
     private int fiscalYearStartMonth;
     private Boolean isParent;
     private Long parentCompanyId;
-    private List<CompanyEntity> childCompanies;
+    private List<Child> childCompanies;
     private LocalDateTime createdOn;
     private LocalDateTime updatedOn;
 
@@ -156,11 +160,11 @@ public class CompanyResponse {
         this.parentCompanyId = parentCompanyId;
     }
 
-    public List<CompanyEntity> getChildCompanies() {
+    public List<Child> getChildCompanies() {
         return childCompanies;
     }
 
-    public void setChildCompanies(List<CompanyEntity> childCompanies) {
+    public void setChildCompanies(List<Child> childCompanies) {
         this.childCompanies = childCompanies;
     }
 

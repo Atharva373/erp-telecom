@@ -3,40 +3,35 @@ package com.atharva.erp_telecom.finance.api;
 import com.atharva.erp_telecom.finance.dto.CompanyRequest;
 import com.atharva.erp_telecom.finance.dto.CompanyResponse;
 import com.atharva.erp_telecom.finance.service.CompanyService;
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.atharva.erp_telecom.utils.RequestBodies;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
 
-@Controller
+@RestController
 @RequestMapping("companies")
 @PreAuthorize("hasAnyRole('ADMIN','CONSULTANT')")
 public class CompanyController {
-    @Autowired
-    private final CompanyService companyService;
 
-    public CompanyController(CompanyService companyService) {
+    private final CompanyService companyService;
+    private final ObjectMapper objectMapper;
+
+    public CompanyController(CompanyService companyService, ObjectMapper objectMapper) {
         this.companyService = companyService;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping("/create")
-    public ResponseEntity<?> createCustomer(@RequestParam(value = "bulk",defaultValue = "false")
+    public ResponseEntity<?> createCompany(@RequestParam(value = "bulk",defaultValue = "false")
                                               boolean bulk, @RequestBody Object request){
-        ObjectMapper mapper = new ObjectMapper();
-        if(bulk){
-            List<CompanyResponse> companies = companyService.createAllCompanies(mapper.convertValue(request, new TypeReference<List<CompanyRequest>>() {}));
-            return new ResponseEntity<>(companies, HttpStatus.CREATED);
-        }else{
-            CompanyResponse company = companyService.createCompany((mapper.convertValue(request,CompanyRequest.class)));
-            return new ResponseEntity<>(company,HttpStatus.CREATED);
-        }
+        List<CompanyResponse> created = companyService.createCompanies(
+                RequestBodies.read(objectMapper, request, bulk, CompanyRequest.class));
+        return new ResponseEntity<>(bulk ? created : created.get(0), HttpStatus.CREATED);
     }
 
     @GetMapping

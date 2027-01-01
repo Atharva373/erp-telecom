@@ -4,7 +4,9 @@ package com.atharva.erp_telecom.exception;
 import com.atharva.erp_telecom.usage.InvalidUsageEventException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -35,6 +37,10 @@ import org.springframework.web.context.request.WebRequest;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** PostgreSQL error codes. */
+    private static final String UNIQUE_VIOLATION = "23505";
+    private static final String FOREIGN_KEY_VIOLATION = "23503";
 
     private ResponseEntity<Object> buildResponse(HttpStatus status,String message){
         Map<String,Object> body = new HashMap<>();
@@ -230,6 +236,22 @@ public class GlobalExceptionHandler {
         body.put("message", "Validation failed");
         body.put(detailKey, details);
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * The database refused the change: 409 when the value is taken or the row is still in use. That is a question of the
+     * data, which the client can solve. Anything else, such as an empty required column, is our mistake and stays a 500.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Object> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        String state = ex.getCause() instanceof ConstraintViolationException violation ? violation.getSQLState() : null;
+        if (UNIQUE_VIOLATION.equals(state)) {
+            return buildResponse(HttpStatus.CONFLICT, "An entry with this key already exists.");
+        }
+        if (FOREIGN_KEY_VIOLATION.equals(state)) {
+            return buildResponse(HttpStatus.CONFLICT, "Other data still uses this entry, or it refers to data that does not exist.");
+        }
+        return handleGeneral(ex, request);
     }
 
     // Generic method for handling anything else that the sever is unable to handle.

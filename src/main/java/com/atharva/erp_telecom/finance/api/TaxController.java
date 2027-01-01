@@ -4,8 +4,8 @@ package com.atharva.erp_telecom.finance.api;
 import com.atharva.erp_telecom.finance.dto.TaxRequest;
 import com.atharva.erp_telecom.finance.dto.TaxResponse;
 import com.atharva.erp_telecom.finance.service.TaxService;
+import com.atharva.erp_telecom.utils.RequestBodies;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,35 +23,21 @@ public class TaxController {
     private final TaxService taxService;
     private final ObjectMapper objectMapper;
 
-    @Autowired
     public TaxController(TaxService taxService,ObjectMapper objectMapper) {
         this.taxService = taxService;
         this.objectMapper = objectMapper;
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','CONSULTANT','MANAGER','AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','CONSULTANT','MANAGER')")
     public ResponseEntity<Object> createTax(
             @RequestBody Object request,
             @RequestParam(value = "bulk",required = false,defaultValue ="false") boolean bulk
     ){
         Map<String,Object> response = new HashMap<>();
-        if(bulk){
-            if(request instanceof List<?> rawList) {
-                List<TaxRequest> requests = rawList.stream()
-                        .map(req -> objectMapper.convertValue(req, TaxRequest.class))
-                        .toList();
-                List<TaxResponse> createdTaxes = taxService.createTaxes(requests);
-                response.put("message", "Bulk taxes created successfully.");
-                response.put("data", createdTaxes);
-            }
-            else throw new IllegalArgumentException("The data sent should be in the form of a List, please re-trigger.");
-        }else{
-            TaxRequest singleRequest =  objectMapper.convertValue(request, TaxRequest.class);
-            TaxResponse createdTax = taxService.createTax(singleRequest);
-            response.put("message", "Single tax created successfully.");
-            response.put("data", createdTax);
-        }
+        List<TaxResponse> created = taxService.createTaxes(RequestBodies.read(objectMapper, request, bulk, TaxRequest.class));
+        response.put("message", bulk ? "Bulk taxes created successfully." : "Single tax created successfully.");
+        response.put("data", bulk ? created : created.get(0));
         response.put("timestamp", LocalDateTime.now());
         response.put("status", HttpStatus.CREATED.value());
         return new ResponseEntity<>(response, HttpStatus.CREATED);

@@ -4,15 +4,16 @@ package com.atharva.erp_telecom.finance.service;
 import com.atharva.erp_telecom.finance.dto.CompanyRequest;
 import com.atharva.erp_telecom.finance.dto.CompanyResponse;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CompanyEntity;
+import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.InvalidRequestException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.finance.persistence.repository.CompanyRepository;
 import com.atharva.erp_telecom.utils.CrudUtils;
 import com.atharva.erp_telecom.utils.EntityDtoMappers;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -22,31 +23,41 @@ import java.util.Map;
 @Service
 public class CompanyService {
 
-    @Autowired
     private final CompanyRepository companyRepository;
 
     public CompanyService(CompanyRepository companyRepository) {
         this.companyRepository = companyRepository;
     }
 
-    public CompanyResponse createCompany(CompanyRequest request){
-        checkFiscalYear(request);
-        if (companyRepository.existsByCompanyCode(request.getCompanyCode())) {
-            throw new RuntimeException("CompanyEntity code already exists: " + request.getCompanyCode());
-        }
-        CompanyEntity mappedCompanyEntity = EntityDtoMappers.mapCompanyRequestToCompany(request,companyRepository);
-        CompanyEntity savedCompanyEntity = companyRepository.save(mappedCompanyEntity);
-        return EntityDtoMappers.mapCompanyToCompanyResponse(savedCompanyEntity,companyRepository);
-
+    /** All or none: one wrong company and nothing is saved. */
+    @Transactional
+    public List<CompanyResponse> createCompanies(List<CompanyRequest> requests) {
+        List<CompanyEntity> saved = requests.stream().map(this::create).toList();
+        return saved.stream().map(this::response).toList();
     }
 
-    public List<CompanyResponse> createAllCompanies(List<CompanyRequest> companies){
-        companies.forEach(CompanyService::checkFiscalYear);
-        List<CompanyEntity> companiesToSave = companies.stream()
-                .map(company -> EntityDtoMappers.mapCompanyRequestToCompany(company,companyRepository)).toList();
-        List<CompanyEntity> savedCompanies = companyRepository.saveAll(companiesToSave);
-        return savedCompanies.stream()
-                .map(company -> EntityDtoMappers.mapCompanyToCompanyResponse(company,companyRepository)).toList();
+    private CompanyEntity create(CompanyRequest request) {
+        if (isBlank(request.getCompanyCode()) || isBlank(request.getCompanyName()) || isBlank(request.getCurrencyCode())) {
+            throw new InvalidRequestException("companyCode, companyName and currencyCode are required");
+        }
+        checkFiscalYear(request);
+        if (companyRepository.existsByCompanyCode(request.getCompanyCode())) {
+            throw new ConflictException("Company " + request.getCompanyCode() + " already exists");
+        }
+        return companyRepository.save(EntityDtoMappers.mapCompanyRequestToCompany(request, companyRepository));
+    }
+
+    private CompanyResponse response(CompanyEntity company) {
+        return EntityDtoMappers.mapCompanyToCompanyResponse(company, companyRepository.findByParentCompany(company));
+    }
+
+    private CompanyEntity find(Long id) {
+        return companyRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Company with id " + id + " not found"));
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     private static void checkFiscalYear(CompanyRequest request) {
@@ -56,21 +67,19 @@ public class CompanyService {
         }
     }
 
+    @Transactional(readOnly = true)
     public CompanyResponse getCompanyById(Long id){
-        CompanyEntity retrievedCompanyEntity = companyRepository.findById(id).orElseThrow(() -> new RuntimeException("CompanyEntity for id: "+ id + "Not Found"));
-        return EntityDtoMappers.mapCompanyToCompanyResponse(retrievedCompanyEntity,companyRepository);
+        return response(find(id));
     }
 
+    @Transactional(readOnly = true)
     public List<CompanyResponse> getAllCompanies(){
-        List<CompanyEntity> fetchedCompanies = companyRepository.findAll();
-        return fetchedCompanies.stream()
-                .map(company -> EntityDtoMappers.mapCompanyToCompanyResponse(company,companyRepository))
-                .toList();
+        return companyRepository.findAll().stream().map(this::response).toList();
     }
 
+    @Transactional
     public CompanyResponse updateCompany(Long id,CompanyRequest newCompany){
-        CompanyEntity existingCompanyEntity = companyRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("CompanyEntity not found with ID: " + id));
+        CompanyEntity existingCompanyEntity = find(id);
 
         CrudUtils.updateIfNotNull(existingCompanyEntity::setCompanyName,newCompany.getCompanyName());
         CrudUtils.updateIfNotNull(existingCompanyEntity::setAddressLine1,newCompany.getAddressLine1());
@@ -89,22 +98,22 @@ public class CompanyService {
         CrudUtils.updateIfNotNull(existingCompanyEntity::setParent,newCompany.getIsParent());
 
         if (newCompany.getParentCompanyId() != null) {
-            CompanyEntity parent = companyRepository.findById(newCompany.getParentCompanyId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Parent company not found with ID: " + newCompany.getParentCompanyId()));
+            CompanyEntity parent = find(newCompany.getParentCompanyId());
+            for (CompanyEntity above = parent; above != null; above = above.getParentCompany()) {
+                if (above.getCompanyId().equals(id)) {
+                    throw new InvalidRequestException("A company cannot be its own parent, directly or through others");
+                }
+            }
             existingCompanyEntity.setParentCompany(parent);
         }
 
         existingCompanyEntity.setUpdatedOn(LocalDateTime.now());
         existingCompanyEntity.setUpdatedBy(SecurityContextHolder.getContext().getAuthentication().getName());
-        CompanyEntity saved = companyRepository.save(existingCompanyEntity);
-        return EntityDtoMappers.mapCompanyToCompanyResponse(saved,companyRepository);
+        return response(companyRepository.save(existingCompanyEntity));
     }
 
     public Map<String,Object> deleteCompany(Long id){
-        CompanyEntity companyEntityToDelete = companyRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("CompanyEntity not found with ID: " + id));
-
-        companyRepository.delete(companyEntityToDelete);
+        companyRepository.delete(find(id));
 
         Map<String,Object> response = new HashMap<>();
         response.put("message","CompanyEntity deletion successful.");

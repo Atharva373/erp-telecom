@@ -16,8 +16,6 @@ import java.util.Objects;
  *       half and SGST the remainder, so the two halves always add up to the total:
  *       18% of 12.50 = 2.25 = 1.13 + 1.12, not 1.13 + 1.13.</li>
  * </ul>
- *
- * Never use {@code TaxEntity.getTotalTaxPercentage()} here: it adds CGST, SGST and IGST (36%).
  */
 public final class GstCalculator {
 

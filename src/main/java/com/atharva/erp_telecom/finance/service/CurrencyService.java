@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.finance.service;
 
+import com.atharva.erp_telecom.exception.custom_exceptions.ConflictException;
 import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.finance.dto.CurrencyRequest;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CurrencyEntity;
@@ -21,37 +22,20 @@ public class CurrencyService {
     }
 
 
-    /** Creates the currencies from client requests; the client never supplies an entity directly. */
+    /** All or none. The fields are checked by CurrencyRequest; the client never supplies an entity directly. */
     @Transactional
     public List<CurrencyEntity> create(List<CurrencyRequest> requests) {
-        List<CurrencyEntity> currencies = requests == null ? List.of() : requests.stream().map(r -> {
+        return requests.stream().map(r -> {
+            if (currencyRepository.existsById(r.currencyCode())) {
+                throw new ConflictException("Currency " + r.currencyCode() + " already exists");
+            }
             CurrencyEntity entity = new CurrencyEntity();
             entity.setCurrencyCode(r.currencyCode());
             entity.setCurrencyName(r.currencyName());
             entity.setDecimalPlaces(r.decimalPlaces());
             entity.setSymbol(r.symbol());
-            return entity;
+            return currencyRepository.save(entity);
         }).toList();
-        return saveNew(currencies);
-    }
-
-    private List<CurrencyEntity> saveNew(List<CurrencyEntity> currencies) {
-
-        if (currencies == null || currencies.isEmpty()) {
-            throw new IllegalArgumentException("CurrencyEntity list cannot be empty");
-        }
-
-        // Validate all first (atomic behavior)
-        for (CurrencyEntity currencyEntity : currencies) {
-            validate(currencyEntity);
-            if (currencyRepository.existsById(currencyEntity.getCurrencyCode())) {
-                throw new IllegalArgumentException(
-                        "CurrencyEntity already exists: " + currencyEntity.getCurrencyCode()
-                );
-            }
-        }
-
-        return currencyRepository.saveAll(currencies);
     }
 
     public CurrencyEntity getActive(String currencyCode) {
@@ -68,17 +52,4 @@ public class CurrencyService {
                 .filter(CurrencyEntity::isActive)
                 .toList();
     }
-
-    private void validate(CurrencyEntity currencyEntity) {
-        if (currencyEntity.getCurrencyCode() == null || currencyEntity.getCurrencyCode().length() != 3) {
-            throw new IllegalArgumentException("Invalid currencyEntity code");
-        }
-        if (currencyEntity.getCurrencyName() == null || currencyEntity.getCurrencyName().isBlank()) {
-            throw new IllegalArgumentException("CurrencyEntity name is required");
-        }
-        if (currencyEntity.getDecimalPlaces() == null || currencyEntity.getDecimalPlaces() < 0) {
-            throw new IllegalArgumentException("Invalid decimal places");
-        }
-    }
 }
-

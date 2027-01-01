@@ -2,14 +2,14 @@ package com.atharva.erp_telecom.accounting.api;
 
 import com.atharva.erp_telecom.accounting.dto.PostingPeriodRequest;
 import com.atharva.erp_telecom.accounting.dto.PostingPeriodResponse;
-import com.atharva.erp_telecom.accounting.persistence.config.PostingPeriodEntity;
-import com.atharva.erp_telecom.accounting.persistence.repository.PostingPeriodRepository;
 import com.atharva.erp_telecom.accounting.service.PostingPeriodService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 
 @RestController
@@ -18,13 +18,9 @@ import java.util.List;
 public class PostingPeriodController {
 
     private final PostingPeriodService service;
-    private final PostingPeriodRepository repository;
 
-    public PostingPeriodController(
-            PostingPeriodService service,
-            PostingPeriodRepository repository) {
+    public PostingPeriodController(PostingPeriodService service) {
         this.service = service;
-        this.repository = repository;
     }
 
     /* ==============================
@@ -32,8 +28,8 @@ public class PostingPeriodController {
        ============================== */
 
     @PostMapping
-    public ResponseEntity<PostingPeriodEntity> create(
-            @RequestBody PostingPeriodRequest request) {
+    public ResponseEntity<PostingPeriodResponse> create(
+            @Valid @RequestBody PostingPeriodRequest request) {
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -45,8 +41,8 @@ public class PostingPeriodController {
        ============================== */
 
     @PostMapping("/{id}/close")
-    public ResponseEntity<?> close(@PathVariable Long id) {
-        service.close(id, "SYSTEM");
+    public ResponseEntity<?> close(@PathVariable Long id, Principal user) {
+        service.close(id, user.getName());
         return ResponseEntity.ok().build();
     }
 
@@ -57,8 +53,8 @@ public class PostingPeriodController {
     }
 
     @PostMapping("/{id}/lock")
-    public ResponseEntity<?> lock(@PathVariable Long id) {
-        service.lock(id, "SYSTEM");
+    public ResponseEntity<?> lock(@PathVariable Long id, Principal user) {
+        service.lock(id, user.getName());
         return ResponseEntity.ok().build();
     }
 
@@ -66,9 +62,11 @@ public class PostingPeriodController {
        READ
        ============================== */
 
+    /** The periods of one year, by default the current one. */
     @GetMapping
     public ResponseEntity<List<PostingPeriodResponse>> getAll(
-            @RequestParam(name = "companyCode") String companyCode) {
-        return ResponseEntity.ok(service.getAll(companyCode));
+            @RequestParam(name = "companyCode") String companyCode,
+            @RequestParam(name = "fiscalYear", required = false) Integer fiscalYear) {
+        return ResponseEntity.ok(service.getAll(companyCode, fiscalYear));
     }
 }

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 public class PostingPeriodResponse {
+    private Long id;
     private String companyCode;
     private Integer fiscalYear;
     private Integer postingPeriod;
@@ -16,4 +17,5 @@ public class PostingPeriodResponse {
     private LocalDateTime periodEnd;
     private PeriodStatus status;
     private LocalDateTime closedOn;
+    private String closedBy;
 }

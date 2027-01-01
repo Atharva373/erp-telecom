@@ -36,17 +36,17 @@ public class EntityDtoMappers {
         companyEntity.setCurrencyCode(request.getCurrencyCode());
         companyEntity.setPhoneNumber(request.getPhoneNumber());
         CrudUtils.updateIfNotNull(companyEntity::setFiscalYearStartMonth, request.getFiscalYearStartMonth());
-        companyEntity.setParent(request.getIsParent());
+        companyEntity.setParent(Boolean.TRUE.equals(request.getIsParent()));
 
         if(request.getParentCompanyId() != null){
             CompanyEntity parent = companyRepository.findById(request.getParentCompanyId())
-                    .orElseThrow(() -> new RuntimeException("Parent companyEntity not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Parent company with id " + request.getParentCompanyId() + " not found"));
             companyEntity.setParentCompany(parent);
         }
         return companyEntity;
     }
 
-    public static CompanyResponse mapCompanyToCompanyResponse(CompanyEntity fetchedCompanyEntity, CompanyRepository companyRepository){
+    public static CompanyResponse mapCompanyToCompanyResponse(CompanyEntity fetchedCompanyEntity, List<CompanyEntity> childCompanies){
         CompanyResponse response = new CompanyResponse();
         response.setCompanyId(fetchedCompanyEntity.getCompanyId());
         response.setCompanyCode(fetchedCompanyEntity.getCompanyCode());
@@ -65,10 +65,10 @@ public class EntityDtoMappers {
         response.setPhoneNumber(fetchedCompanyEntity.getPhoneNumber());
         response.setFiscalYearStartMonth(fetchedCompanyEntity.getFiscalYearStartMonth());
         response.setIsParent(fetchedCompanyEntity.getParent());
-        List<CompanyEntity> childCompanies = companyRepository.
-                findByParentCompany(companyRepository
-                        .findById(fetchedCompanyEntity.getCompanyId()).orElseThrow(() -> new RuntimeException("Parent not found.")));
-        response.setChildCompanies(childCompanies);
+        response.setParentCompanyId(fetchedCompanyEntity.getParentCompany() == null ? null
+                : fetchedCompanyEntity.getParentCompany().getCompanyId());
+        response.setChildCompanies(childCompanies.stream()
+                .map(c -> new CompanyResponse.Child(c.getCompanyId(), c.getCompanyCode(), c.getCompanyName())).toList());
         response.setCreatedOn(fetchedCompanyEntity.getCreatedOn());
         response.setUpdatedOn(fetchedCompanyEntity.getUpdatedOn());
         return response;
