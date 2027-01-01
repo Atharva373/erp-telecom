@@ -129,6 +129,7 @@ public class PostingPeriodService {
                 );
     }
 
+    @Transactional(readOnly = true)
     public List<PostingPeriodResponse> getAll(String companyCode) {
         List<PostingPeriodEntity> returnedPeriods = postingPeriodRepository.findByCompany_CompanyCodeAndFiscalYear(
                 companyCode, LocalDate.now().getYear()

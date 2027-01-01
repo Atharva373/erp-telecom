@@ -9,8 +9,9 @@ messages can be malformed, and the app can stop between two steps.
 
 ## Decision
 
-1. Each record goes into its own table first, with its price, unique by source system and event id. Then its journal is
-   posted, and the record is marked POSTED. These are separate transactions.
+1. Each record gets a row in its own table, with its price, unique by source system and event id. The row, its journal and
+   the mark POSTED are saved in one transaction. If that fails, the row is saved first and posted in a second transaction, so a
+   record that cannot be posted now is not lost. (Until the load test, every record took the second way, with three commits.)
 2. A record found again continues from where it stopped, so a second delivery charges nothing and a crash loses nothing.
 3. A hash of the fields that change the charge shows whether a resend has other content. The first content stays, and the
    difference is listed for a person.

@@ -122,7 +122,9 @@ public class EntityDtoMappers {
         response.setEventType(postingRuleEntity.getEventType());
         response.setDescription(postingRuleEntity.getDescription());
         response.setHeaderConditionExpression(postingRuleEntity.getHeaderConditionExpression());
-        response.setCompanyCode(postingRuleEntity.getCompanyEntity().getCompanyCode());
+        // A rule without a company is for every company.
+        response.setCompanyCode(postingRuleEntity.getCompanyEntity() == null ? null
+                : postingRuleEntity.getCompanyEntity().getCompanyCode());
         response.setEffectiveFrom(postingRuleEntity.getEffectiveFrom());
         response.setEffectiveTo(postingRuleEntity.getEffectiveTo());
         response.setCreatedOn(postingRuleEntity.getCreatedOn());

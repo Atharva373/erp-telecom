@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
  * Offsets are committed per record (spring.kafka.listener.ack-mode=record) only after this
  * method returns, i.e. after the database work has committed: at-least-once delivery.
  * Redelivery is made harmless by the pipeline's dedupe.
+ *
+ * Several workers read at once, each its own partitions. The key of a message is its subscriber, so one worker handles
+ * all usage of a subscription, in order.
  */
 @Slf4j
 @Component
@@ -27,6 +30,7 @@ public class UsageEventListener {
             id = "usage-events",
             topics = "${photon.usage.topic}",
             groupId = "${photon.usage.group-id}",
+            concurrency = "${photon.usage.workers:1}",
             autoStartup = "${photon.usage.listener.auto-startup:true}"
     )
     public void onMessage(ConsumerRecord<String, String> record) {

@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * This Service class is used to get the Posting rule corresponding to the combination of the Accounting Event + CompanyId + Posting date
  */
@@ -31,26 +33,15 @@ public class PostingRuleResolver {
                 context.getCompanyCode()
         );
 
-        return postingRuleRepository
-                .findActiveRuleForCompany(
-                        context.getEventType(),
-                        context.getCompanyCode(),
-                        context.getPostingDate().toLocalDate()
-                )
-                .or(() ->
-                        postingRuleRepository
-                                .findActiveGlobalRule(
-                                        context.getEventType(),
-                                        context.getPostingDate().toLocalDate()
-                                )
-                )
-                .orElseThrow(() ->
-                        new IllegalPostingRuleException(
-                                "No posting rule found for eventType="
-                                        + context.getEventType()
-                                        + ", companyCode="
-                                        + context.getCompanyCode()
-                        )
-                );
+        List<PostingRuleEntity> rules = postingRuleRepository.findActiveRulesWithLines(context.getEventType(),
+                context.getCompanyCode(), context.getPostingDate().toLocalDate());
+        // A rule of the company itself wins over one for every company.
+        List<PostingRuleEntity> own = rules.stream().filter(rule -> rule.getCompanyEntity() != null).toList();
+        List<PostingRuleEntity> usable = own.isEmpty() ? rules : own;
+        if (usable.size() != 1) {
+            throw new IllegalPostingRuleException((usable.isEmpty() ? "No posting rule" : "More than one posting rule")
+                    + " found for eventType=" + context.getEventType() + ", companyCode=" + context.getCompanyCode());
+        }
+        return usable.get(0);
     }
 }

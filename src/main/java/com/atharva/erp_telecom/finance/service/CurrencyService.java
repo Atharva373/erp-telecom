@@ -1,5 +1,6 @@
 package com.atharva.erp_telecom.finance.service;
 
+import com.atharva.erp_telecom.exception.custom_exceptions.ResourceNotFoundException;
 import com.atharva.erp_telecom.finance.dto.CurrencyRequest;
 import com.atharva.erp_telecom.finance.persistence.masterdata.CurrencyEntity;
 import com.atharva.erp_telecom.finance.persistence.repository.CurrencyRepository;
@@ -57,7 +58,7 @@ public class CurrencyService {
         return currencyRepository
                 .findByCurrencyCodeAndActiveTrue(currencyCode)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Inactive or unknown currency: " + currencyCode)
+                        new ResourceNotFoundException("Inactive or unknown currency: " + currencyCode)
                 );
     }
 
